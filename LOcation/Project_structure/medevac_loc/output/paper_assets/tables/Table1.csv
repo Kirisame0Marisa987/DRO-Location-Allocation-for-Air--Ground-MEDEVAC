@@ -1,0 +1,7 @@
+Reference,Location problem,Air mode,Ground mode,Intermodal coupling,Multi-objective,Uncertainty,Method
+Jenkins et al. (2020),Yes,Yes,No,No,Yes,RO,MILP
+Lejeune & Margot (2018),Yes,Yes,No,No,Partly,Stochastic,MINLP
+Grannan et al. (2015),Yes,Yes,No,No,No,Deterministic,Covering
+Wu et al. (2024),Yes,No,Yes,No,Yes,DRO,MILP/Benders
+Multimodal FLP (2025),Yes,Yes,Yes,Partial,No,Uncertain,Benders
+This paper,Yes,Yes,Yes,Yes,Yes,Wasserstein DRO,Nested Benders

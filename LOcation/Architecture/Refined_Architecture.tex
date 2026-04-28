@@ -1,0 +1,588 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{geometry}
+\geometry{margin=1in}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes.geometric,arrows.meta,fit,backgrounds,calc}
+\usepackage{listings}
+\usepackage{titlesec}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    urlcolor=blue!60!black,
+    citecolor=blue!60!black
+}
+
+\newtcolorbox{recbox}{
+  enhanced,
+  colback=yellow!6, colframe=yellow!40!black,
+  boxrule=0.4pt, arc=2pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt,
+  before upper={\textbf{Recommendation.~}},
+  breakable
+}
+
+\newtcolorbox{notebox}[1][Annotation]{
+  enhanced,
+  colback=blue!4, colframe=blue!40!black,
+  boxrule=0.4pt, arc=2pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt,
+  before upper={\textbf{#1.~}},
+  breakable
+}
+
+\newtcolorbox{testbox}[1][Testability]{
+  enhanced,
+  colback=green!4, colframe=green!50!black,
+  boxrule=0.4pt, arc=2pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt,
+  before upper={\textbf{#1.~}},
+  breakable
+}
+
+% Code listing style
+\definecolor{codebg}{RGB}{248,248,242}
+\definecolor{codekw}{RGB}{0,90,156}
+\definecolor{codestr}{RGB}{160,80,30}
+\definecolor{codecomment}{RGB}{100,100,100}
+\lstdefinestyle{pyish}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{codekw}\bfseries,
+  stringstyle=\color{codestr},
+  commentstyle=\color{codecomment}\itshape,
+  language=Python,
+  showstringspaces=false,
+  breaklines=true,
+  frame=single,
+  framesep=4pt,
+  rulecolor=\color{gray!30},
+  xleftmargin=8pt,
+  xrightmargin=4pt,
+  morekeywords={Protocol,dataclass,frozen,Self}
+}
+
+\title{Refined Simulation Framework Architecture \\
+\large A Hexagonal, Test-First Design for the DRO Air--Ground MEDEVAC \\ Location-Allocation Codebase \\[4pt]
+\normalsize \textit{Refinement of Section 3 --- testability as a first-class concern}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Why a Refinement Is Needed}
+
+The Revision-2 architecture (five back-end layers + three front-end components) is sound at the highest level, but it is described in terms of \emph{what} each layer does rather than \emph{how} the pieces interact under realistic engineering constraints. Three concerns motivate this refinement:
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Correctness on a novel formulation.} Constraints (C5) and (C6) and the Wasserstein DRO reformulation are the paper's contribution. If their implementation has bugs, every numerical result in §5 is wrong. The architecture must make these constraints \emph{independently verifiable} --- not entangled with solver choice, file I/O, or experiment orchestration.
+\item \textbf{Algorithmic claims need a trustworthy oracle.} Chapter 4 claims the nested Benders decomposition outperforms direct MILP and standard Benders. This is only credible if the three implementations provably solve the same problem. The architecture must make ``solving the same problem'' a property the test suite can check.
+\item \textbf{Revision survival.} Methodology papers go through 2--4 revision rounds spanning 12--24 months. Reviewers ask ``re-run §5.3 with $\theta = 0.15$ instead of $0.1$,'' or ``add a Gini-equity benchmark.'' If touching one feature requires rebuilding the whole pipeline, revision becomes prohibitive.
+\end{enumerate}
+
+The refinement applies a \textbf{hexagonal (ports-and-adapters) architecture} with five concrete testability patterns: (1) a pure domain core, (2) dependency injection at every boundary, (3) a slow but obviously-correct \emph{reference solver} as oracle, (4) tiny canonical test instances with hand-computed optima, and (5) property-based tests for mathematical invariants.
+
+\section{Architectural Principles}
+
+The refined design rests on four principles. Each one is a concrete engineering rule, not a slogan.
+
+\paragraph{P1 --- The dependency rule: dependencies point inward.} The math/optimization core does not import the solver, the file system, or the plotter. External capabilities are exposed to the core through narrow \emph{ports} (abstract interfaces); concrete \emph{adapters} (Gurobi, file system, Matplotlib) implement the ports and live at the edges. This is what permits substitution and mocking.
+
+\paragraph{P2 --- The pure core.} Every function in the domain layer is pure: same input always produces the same output, no side effects, no I/O, no global state. Randomness enters only through an injected RNG port. Time enters only through an injected clock port (relevant for benchmarks). This makes the core trivially testable --- a unit test is a function call and an assertion.
+
+\paragraph{P3 --- Data is immutable and content-addressed.} Instances, models, scenarios, and results are frozen dataclasses with deterministic hashes derived from their content. Two instances with identical parameters have identical hashes; cached results survive across runs and across machines. ``Re-run experiment 7 with one parameter changed'' becomes a one-line config edit, not a manual recompute.
+
+\paragraph{P4 --- The test pyramid is load-bearing.} Many fast unit tests (milliseconds), fewer integration tests (seconds), very few end-to-end tests (minutes). The architecture is shaped by what each layer needs to test; if a layer is hard to test, the layer is wrong.
+
+\begin{notebox}[Why hexagonal architecture for a research codebase]
+Hexagonal architecture is usually associated with web applications. It applies equally well here because the failure mode is the same: a fast-moving research codebase couples math logic to Gurobi calls and file paths, then a reviewer asks for a CPLEX comparison and the whole thing has to be rewritten. By keeping the math pure and the solver behind a port, swapping Gurobi for CPLEX or HiGHS is a one-line adapter change --- not a code rewrite.
+\end{notebox}
+
+\section{The Refined Architecture}
+
+\subsection{Layer overview --- ports and adapters}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=3mm,
+  corebox/.style={rectangle, rounded corners=4pt, draw=red!70, fill=red!8,
+                 minimum width=4.6cm, minimum height=1.0cm, align=center, font=\small, line width=0.6pt},
+  appbox/.style={rectangle, rounded corners=4pt, draw=teal!70, fill=teal!8,
+              minimum width=4.6cm, minimum height=1.0cm, align=center, font=\small},
+  portbox/.style={rectangle, rounded corners=8pt, draw=purple!70, fill=purple!8,
+               minimum width=2.8cm, minimum height=0.85cm, align=center, font=\scriptsize\itshape},
+  adapterbox/.style={rectangle, rounded corners=2pt, draw=gray!70, fill=gray!8,
+                  minimum width=2.8cm, minimum height=0.85cm, align=center, font=\scriptsize},
+  tdouble/.style={rectangle, rounded corners=2pt, draw=green!60!black, fill=green!8,
+               minimum width=2.5cm, minimum height=0.7cm, align=center, font=\scriptsize},
+  envelope/.style={rectangle, rounded corners=8pt, draw=gray!50, fill=gray!3, inner sep=8pt},
+  arr/.style={-{Stealth[length=2mm]}, semithick, gray!70},
+  darr/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, semithick, gray!70},
+]
+
+% Domain core (center)
+\node[corebox] (entities) {\textbf{Domain entities}\\ \scriptsize Instance, Network, Model, Solution, Scenario};
+\node[corebox, below=of entities] (logic) {\textbf{Domain logic}\\ \scriptsize Builders, reformulators, metrics, validators};
+\node[corebox, below=of logic] (algo) {\textbf{Algorithmic core}\\ \scriptsize Cut generators, convergence policies, decomposition strategies};
+
+% Application layer (around domain)
+\node[appbox, above=10mm of entities] (usecases) {\textbf{Use cases}\\ \scriptsize SolveInstance, RunSweep, EvaluateOOS};
+
+% Ports (left side)
+\node[portbox, left=14mm of logic, yshift=14mm] (psolver) {SolverPort};
+\node[portbox, below=of psolver] (prng) {RNGPort};
+\node[portbox, below=of prng] (pclock) {ClockPort};
+
+% Ports (right side)
+\node[portbox, right=14mm of logic, yshift=14mm] (pstore) {ResultStorePort};
+\node[portbox, below=of pstore] (pplot) {PlotterPort};
+\node[portbox, below=of pplot] (plog) {LoggerPort};
+
+% Adapters (outside ports)
+\node[adapterbox, left=4mm of psolver] (gurobi) {Gurobi};
+\node[adapterbox, left=4mm of prng] (numpy) {NumPy RNG};
+\node[adapterbox, left=4mm of pclock] (sysclock) {System clock};
+
+\node[adapterbox, right=4mm of pstore] (filestore) {File store};
+\node[adapterbox, right=4mm of pplot] (mpl) {Matplotlib};
+\node[adapterbox, right=4mm of plog] (struct) {Struct logger};
+
+% Test doubles row
+\node[tdouble, below=10mm of algo, xshift=-50mm] (refsolver) {Reference solver\\ (oracle, slow)};
+\node[tdouble, right=4mm of refsolver] (mocksolver) {Mock solver\\ (fast, scripted)};
+\node[tdouble, right=4mm of mocksolver] (seedrng) {Seeded RNG};
+\node[tdouble, right=4mm of seedrng] (memstore) {In-memory store};
+\node[tdouble, right=4mm of memstore] (fakeclock) {Fake clock};
+
+% Backgrounds
+\begin{pgfonlayer}{background}
+  \node[envelope, fit=(entities)(logic)(algo), label={[font=\scriptsize\itshape, gray, anchor=north]north:Domain core (pure, no I/O)}] (core) {};
+\end{pgfonlayer}
+
+% Connections: app -> core
+\draw[arr] (usecases.south) -- (entities.north);
+
+% Connections: core -> ports (dependency-inversion arrows: core defines, adapters implement)
+\draw[arr] (logic.west) -- (psolver.east);
+\draw[arr] (algo.west) -- (prng.east);
+\draw[arr] (algo.west) -- (pclock.east);
+\draw[arr] (logic.east) -- (pstore.west);
+\draw[arr] (logic.east) -- (pplot.west);
+\draw[arr] (algo.east) -- (plog.west);
+
+% adapters implement ports (dotted)
+\draw[arr, dashed, gray!60] (gurobi.east) -- (psolver.west);
+\draw[arr, dashed, gray!60] (numpy.east) -- (prng.west);
+\draw[arr, dashed, gray!60] (sysclock.east) -- (pclock.west);
+\draw[arr, dashed, gray!60] (filestore.west) -- (pstore.east);
+\draw[arr, dashed, gray!60] (mpl.west) -- (pplot.east);
+\draw[arr, dashed, gray!60] (struct.west) -- (plog.east);
+
+% Test doubles (dotted vertical hint)
+\node[font=\scriptsize\itshape, gray, anchor=north west] at ([yshift=-2mm]refsolver.north west) {Test doubles --- swapped in for unit/integration tests};
+
+\end{tikzpicture}%
+}
+\caption{Hexagonal architecture. The domain core (red) is pure and has no I/O. Use cases (teal) coordinate the core. Ports (purple) are interfaces \emph{owned by} the core; adapters (gray) implement them. Test doubles (green) are alternative adapters used in tests --- the core does not know whether it is talking to Gurobi or a mock.}
+\end{figure}
+
+\subsection{The three rings}
+
+\paragraph{Ring 1 --- Domain core (the pure ring).} Three sub-layers, all I/O-free:
+\begin{itemize}[leftmargin=*]
+\item \textbf{Entities} --- frozen value types: \texttt{Instance}, \texttt{Network}, \texttt{ScenarioSet}, \texttt{Model}, \texttt{Solution}, \texttt{Cut}, \texttt{Metrics}.
+\item \textbf{Domain logic} --- pure functions: \texttt{build\_deterministic\_model}, \texttt{apply\_dro}, \texttt{compute\_metrics}, \texttt{validate\_solution}.
+\item \textbf{Algorithmic core} --- pure decomposition logic: \texttt{generate\_optimality\_cut}, \texttt{generate\_feasibility\_cut}, \texttt{check\_convergence}.
+\end{itemize}
+
+\paragraph{Ring 2 --- Use cases (the orchestration ring).} Thin coordinators that wire the core together. Each use case is a single function or class with one method, e.g.\ \texttt{SolveInstance.run(instance, config)} returning a \texttt{RunResult}. Use cases compose pure functions and call ports; they contain no math themselves.
+
+\paragraph{Ring 3 --- Adapters (the I/O ring).} Concrete implementations of ports: \texttt{GurobiAdapter}, \texttt{FileResultStore}, \texttt{MatplotlibPlotter}, \texttt{NumpyRNG}, \texttt{StructuredLogger}. These are the \emph{only} places that touch external systems.
+
+\subsection{Ports --- the testability backbone}
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+\textbf{Port} & \textbf{Methods (essence)} & \textbf{Test double} \\
+\midrule
+\texttt{LPSolverPort} & \texttt{solve(lp)}, \texttt{solve\_with\_dual(lp)} returning result + duals & \texttt{ScriptedLPSolver} returning canned results \\
+\texttt{MILPSolverPort} & \texttt{solve(milp, time\_limit, gap)} returning incumbent + bound & \texttt{ScriptedMILPSolver} plus \texttt{ReferenceMonolithic\-Solver} (oracle) \\
+\texttt{RNGPort} & \texttt{normal}, \texttt{uniform}, \texttt{integers}, \texttt{spawn} (sub-streams) & \texttt{SeededRNG} (NumPy) and \texttt{Determinis\-ticRNG} (fixed sequence) \\
+\texttt{ClockPort} & \texttt{now()} returning monotonic seconds & \texttt{FakeClock} returning programmable times \\
+\texttt{ResultStorePort} & \texttt{put(key, result)}, \texttt{get(key)}, \texttt{list(prefix)} & \texttt{InMemoryStore} for tests \\
+\texttt{PlotterPort} & \texttt{plot\_network(\dots)}, \texttt{plot\_convergence(\dots)} & \texttt{NullPlotter} (records calls, draws nothing) \\
+\texttt{LoggerPort} & \texttt{info}, \texttt{warn}, \texttt{event} (structured records) & \texttt{CapturingLogger} (asserts on emitted events) \\
+\bottomrule
+\end{tabularx}
+\caption{The seven ports. Each port is \emph{owned by the domain} (defined in the core) and \emph{implemented by adapters}. Every port has at least one production adapter and one test double.}
+\end{table}
+
+\begin{notebox}[Why \texttt{LPSolverPort} is separate from \texttt{MILPSolverPort}]
+In Benders, the master is a MILP and subproblems are LPs. Separating the ports lets you mock LP solving (fast, deterministic) for cut-generation tests while keeping the MILP solver real (or also mocked) for master tests. They are also separated because some open-source LP solvers (HiGHS) are excellent for LPs but weak on MILPs --- you may want different concrete adapters for each.
+\end{notebox}
+
+\section{Layer-by-Layer Design and Testing}
+
+\subsection{Layer 1 --- Entities (frozen value types)}
+
+\paragraph{Design.} Every domain object is an immutable, hashable \texttt{frozen} dataclass. Equality is structural; the hash is derived from the content. This enables: (a) caching keyed by instance hash, (b) trivial deep-copy semantics, (c) safe sharing across threads.
+
+\begin{lstlisting}[style=pyish]
+@dataclass(frozen=True)
+class Instance:
+    ground: Network            # frozen graph
+    air: Network               # frozen graph
+    demand_nodes: tuple[int, ...]
+    candidate_ccp: tuple[int, ...]
+    candidate_lz: tuple[int, ...]
+    mtfs: tuple[int, ...]
+    capacities: Capacities     # frozen dict
+    costs: Costs               # frozen dict
+    golden_hour: float
+    seed: int                  # records the seed used to generate this instance
+
+    @cached_property
+    def content_hash(self) -> str:
+        return blake2b(self._canonical_bytes()).hexdigest()
+\end{lstlisting}
+
+\begin{testbox}[Layer 1 testing]
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Property tests:} for any seed and parameters, the generated graph is connected; transshipment nodes are a subset of $V_g \cap V_a$; the candidate sets are subsets of the corresponding node sets.
+\item \textbf{Determinism tests:} same seed and parameters produce byte-identical \texttt{Instance} objects, with identical \texttt{content\_hash}.
+\item \textbf{Snapshot tests:} a handful of canonical seeds (1, 42, 1729) are pinned --- if generation logic changes accidentally, the hash changes and the test fails loudly.
+\end{itemize}
+All of these run in $<$\,100\,ms.
+\end{testbox}
+
+\subsection{Layer 2 --- Domain logic (pure builders and analyzers)}
+
+\paragraph{Design.} Model construction is a pure function from (\texttt{Instance}, \texttt{Config}) to \texttt{Model}. The \texttt{Model} is itself a value object representing the algebraic structure (variables, constraint expressions, objective) --- \emph{not} a solver-bound object. A separate adapter compiles \texttt{Model} into Gurobi/CPLEX form when needed.
+
+\begin{lstlisting}[style=pyish]
+def build_deterministic_model(instance: Instance, cfg: ModelConfig) -> Model:
+    variables = _build_variables(instance, cfg)
+    objective = _build_objective(instance, variables, cfg)
+    constraints = (
+        _golden_hour_constraints(instance, variables),       # (C1)
+        _mode_assignment_constraints(instance, variables),   # (C2)
+        _facility_linkage_constraints(instance, variables),  # (C3)
+        _capacity_constraints(instance, variables),          # (C4)
+        _air_corridor_constraints(instance, variables),      # (C5)
+        _transshipment_coupling_constraints(instance, variables),  # (C6)
+    )
+    return Model(variables, objective, constraints)
+\end{lstlisting}
+
+Each constraint family is its \emph{own pure function} returning a list of constraint expressions. (C5) and (C6) --- the structural novelties --- live in their own files and have their own dedicated test modules.
+
+\begin{testbox}[Layer 2 testing]
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Counting tests:} for an $n$-demand, $m$-CCP, $\ell$-LZ instance, the variable counts and constraint counts equal the algebraically expected values.
+\item \textbf{Reduction tests (the heart of this layer's correctness):} build the full Model B4 from instance $I$, then strip $G_a$ --- assert the result equals \texttt{build\_deterministic\_model(strip\_air(I))} (i.e.\ B1). Same for stripping coupling. This proves the \texttt{BenchmarkSwitchboard} of §3.1 produces internally consistent benchmarks.
+\item \textbf{Constraint-by-constraint tests:} construct a 3-node mini-instance by hand. Verify that (C5) generates exactly one constraint per air edge with the expected RHS; (C6) generates exactly one equality per LZ with hand-checkable LHS and RHS expressions.
+\item \textbf{Tiny-instance optimality tests:} a 3-demand, 2-CCP, 2-LZ, 1-MTF instance has hand-computable optimum. Build the model, solve via the reference monolithic adapter, assert the solution matches.
+\end{itemize}
+\end{testbox}
+
+\paragraph{DRO reformulation as a separate pure function.}
+
+\begin{lstlisting}[style=pyish]
+def apply_wasserstein_dro(
+    base_model: Model,
+    scenarios: ScenarioSet,
+    theta: float,
+    norm: Literal["l1", "l2", "linf"] = "l1",
+    support: Support | None = None,
+) -> Model:
+    """Returns the DRO-reformulated extensive-form model. Pure function."""
+    ...
+\end{lstlisting}
+
+\begin{testbox}[DRO reformulation testing]
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Limit tests:} with $\theta = 0$, the DRO model must produce the same optimal value as the SP model on the empirical scenarios. With $N=1$ and $\theta = 0$, it must match the deterministic model with that single scenario.
+\item \textbf{Monotonicity tests:} the worst-case objective must be monotonically non-decreasing in $\theta$ (more conservative ball $\Rightarrow$ worse worst case). Property test across random instances.
+\item \textbf{Norm equivalence tests:} the $\ell_1$ and $\ell_\infty$ formulations are different LPs but related by a known scaling --- verify the scaling on a small instance.
+\end{itemize}
+\end{testbox}
+
+\subsection{Layer 3 --- Algorithmic core (the testability crown jewel)}
+
+This is the highest-risk layer because Benders correctness is subtle. The design uses three patterns to make it testable.
+
+\paragraph{Pattern A --- Strategy pattern over solver kernels.} Three concrete \texttt{Solver} implementations all conform to the same \texttt{SolverPort} interface:
+\begin{itemize}[leftmargin=*]
+\item \texttt{ReferenceMonolithicSolver}: hands the entire MILP to Gurobi as a single block. Slow on large instances, but \emph{obviously correct} --- there is no decomposition logic that could be wrong.
+\item \texttt{StandardBendersSolver}: classical Benders with one combined subproblem.
+\item \texttt{NestedBendersSolver}: the paper's contribution --- ground sub + air sub linked by LZ coupling.
+\end{itemize}
+All three return \texttt{SolverResult} objects with the same fields (incumbent, bound, gap, iters, time). They are interchangeable from the use-case layer.
+
+\paragraph{Pattern B --- Pure cut generators.} Cuts are produced by pure functions, not by methods on a stateful solver:
+
+\begin{lstlisting}[style=pyish]
+def make_optimality_cut(
+    duals: DualSolution,
+    y_hat: FacilityDecision,
+    scenario: Scenario,
+) -> Cut: ...
+
+def make_feasibility_cut(
+    dual_ray: DualRay,
+    y_hat: FacilityDecision,
+    scenario: Scenario,
+) -> Cut: ...
+\end{lstlisting}
+
+A cut is a value object: a linear inequality plus its provenance (which scenario, which iteration, which subproblem). It can be tested in isolation by feeding it hand-constructed dual solutions and asserting the resulting inequality coefficients.
+
+\paragraph{Pattern C --- Pluggable convergence and acceleration policies.} The solver loop accepts policy objects:
+
+\begin{lstlisting}[style=pyish]
+@dataclass(frozen=True)
+class SolverConfig:
+    convergence: ConvergencePolicy
+    cut_selection: CutSelectionPolicy   # e.g. ParetoOptimal, AllCuts
+    accelerations: tuple[Acceleration, ...]  # warm-start, valid-ineq, bundling
+    max_iterations: int
+    time_limit: float
+\end{lstlisting}
+
+This means ablation studies (``how much does Pareto-optimal cut selection help?'') are configuration changes, not code changes. Each acceleration is a separate object that can be tested in isolation.
+
+\begin{testbox}[Layer 3 testing --- the central correctness story]
+This is the most important test suite in the codebase. It rests on the \emph{oracle pattern}: \texttt{ReferenceMonolithicSolver} is the oracle.
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Equivalence-on-tiny-instances:} on a curated set of small instances (3--10 demand nodes, hand-computable), assert that \texttt{NestedBenders.solve(I) == ReferenceMonolithic.solve(I)} in objective value (within numerical tolerance) and that the recovered $y$ vectors agree.
+\item \textbf{Cut validity tests:} a Benders cut is \emph{valid} if it does not exclude any feasible $y$. For each generated cut, evaluate it on every $y$ in the (enumerated) feasible set on a tiny instance, and assert no feasible $y$ violates it. This catches sign errors and missing terms in cut derivation --- the most common Benders bugs.
+\item \textbf{Cut tightness tests:} a Pareto-optimal cut should dominate or match a standard cut at the previous master solution. Assert this on canonical scenarios.
+\item \textbf{Convergence determinism:} given a seeded RNG and a fixed config, two solver runs produce identical iteration histories.
+\item \textbf{Termination tests:} on infeasible instances, the solver detects infeasibility and reports it through \texttt{SolverResult.status}, never hangs.
+\item \textbf{Acceleration ablation tests:} for each acceleration policy, run with and without it on the same instances; verify (a) the optimal value is unchanged, (b) iteration count is reduced (or unchanged) by the expected order. If an acceleration changes the optimal value, that is a correctness bug.
+\end{itemize}
+
+The oracle pattern means you only need to trust one implementation (the monolithic). All algorithmic complexity is validated against it.
+\end{testbox}
+
+\subsection{Layer 4 --- Use cases (orchestration)}
+
+\paragraph{Design.} A use case is a single-purpose coordinator with one entry point. The four use cases:
+\begin{itemize}[leftmargin=*]
+\item \texttt{SolveInstance(solver, store, logger).run(instance, cfg) -> RunResult}
+\item \texttt{RunBenchmarkComparison(solver\_factory, store).run(instance, benchmarks) -> ComparisonResult}
+\item \texttt{RunSensitivitySweep(use\_case, store).run(instance, sweep\_config) -> SweepResult}
+\item \texttt{EvaluateOutOfSample(stage2\_solver).run(y\_star, test\_set) -> RobustnessReport}
+\end{itemize}
+
+Use cases receive their dependencies via constructor injection. This is what makes them testable: in production, you pass real adapters; in tests, you pass test doubles. No use case constructs its own dependencies internally.
+
+\begin{lstlisting}[style=pyish]
+class SolveInstance:
+    def __init__(self,
+                 solver: SolverPort,
+                 store: ResultStorePort,
+                 logger: LoggerPort,
+                 clock: ClockPort) -> None:
+        self._solver = solver
+        self._store = store
+        self._logger = logger
+        self._clock = clock
+
+    def run(self, instance: Instance, cfg: SolverConfig) -> RunResult:
+        t0 = self._clock.now()
+        model = build_deterministic_model(instance, cfg.model_config)
+        if cfg.dro:
+            model = apply_wasserstein_dro(model, cfg.scenarios, cfg.theta, cfg.norm)
+        result = self._solver.solve(model, cfg)
+        run = RunResult.from_(instance, model, result, elapsed=self._clock.now() - t0)
+        self._store.put(run.key, run)
+        self._logger.event("solve_completed", **run.summary())
+        return run
+\end{lstlisting}
+
+\begin{testbox}[Layer 4 testing]
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Wiring tests with mocks:} construct \texttt{SolveInstance} with a \texttt{ScriptedMILPSolver}, \texttt{InMemoryStore}, \texttt{CapturingLogger}, and \texttt{FakeClock}. Verify: solver is called with the expected model, result is stored under the expected key, log event is emitted with the expected fields, elapsed time is exactly the fake-clock delta. Runs in milliseconds.
+\item \textbf{Out-of-sample evaluator tests (critical for §5.4(B) credibility):} construct an evaluator with a stub Stage-2 solver. Feed it $y^*$ and a synthetic test set; verify it (i) re-solves Stage 2 once per test scenario, (ii) never re-solves the master, (iii) reports the worst-case and percentile metrics correctly.
+\item \textbf{Sweep determinism tests:} given the same seed, two sensitivity sweeps produce identical \texttt{SweepResult} objects.
+\end{itemize}
+\end{testbox}
+
+\subsection{Layer 5 --- Adapters (the I/O ring)}
+
+\paragraph{Design.} Each adapter is a thin shim over an external library or system. Adapters do nothing else --- no math, no orchestration. \texttt{GurobiAdapter} translates a domain \texttt{Model} into Gurobi calls and translates the result back; that is its entire job. This keeps Gurobi's API surface from leaking into the rest of the codebase.
+
+\begin{testbox}[Layer 5 testing]
+Adapters are tested with \emph{contract tests} --- the same test suite is run against every implementation of a port (production adapter and test double). If the test passes for \texttt{InMemoryStore} but not for \texttt{FileResultStore}, the file adapter is broken.
+
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Solver contract tests:} solving a tiny instance must produce equivalent results across \texttt{GurobiAdapter}, \texttt{CplexAdapter} (if present), and \texttt{HighsAdapter}. This protects against vendor-specific bugs.
+\item \textbf{Store contract tests:} round-trip serialization (put then get) returns a result equal to the original. Cross-process: write with one process, read with another, still equal.
+\item \textbf{Plotter contract tests:} given a fixed solution, the plotter produces a deterministic SVG (or for raster, an image with a stable hash). Catches accidental changes to plot styling that affect figures in the paper.
+\end{itemize}
+\end{testbox}
+
+\section{Cross-Cutting Concerns}
+
+\subsection{Dependency injection}
+
+The codebase uses simple constructor injection --- no DI framework, no magic. A small composition root (\texttt{compose.py}) wires production adapters together at startup:
+
+\begin{lstlisting}[style=pyish]
+def production_solve_instance(seed: int) -> SolveInstance:
+    return SolveInstance(
+        solver=NestedBendersSolver(
+            milp=GurobiAdapter(),
+            lp=GurobiAdapter(),
+            rng=NumpyRNG(seed),
+        ),
+        store=FileResultStore(path="./results"),
+        logger=StructuredLogger(),
+        clock=SystemClock(),
+    )
+
+def test_solve_instance() -> SolveInstance:
+    return SolveInstance(
+        solver=ScriptedMILPSolver(...),
+        store=InMemoryStore(),
+        logger=CapturingLogger(),
+        clock=FakeClock(start=0.0),
+    )
+\end{lstlisting}
+
+\begin{recbox}
+Resist the temptation to use a DI container. For a research codebase, constructor injection is sufficient and keeps the wiring readable. A single \texttt{compose.py} that reads a config and returns fully-wired use cases is all the framework needs.
+\end{recbox}
+
+\subsection{Configuration}
+
+All configuration is validated at the boundary using Pydantic (or equivalent) models. Invalid configs fail at startup with a clear error, never inside the solver loop. This catches the \emph{single most common} class of research-code bugs: a typo in a YAML key silently using a default.
+
+\subsection{Logging as a structured event stream}
+
+\texttt{LoggerPort.event(name, **fields)} emits a structured event (a JSON record), not a free-text log line. Consequences:
+\begin{itemize}[leftmargin=*]
+\item Tests can assert on emitted events: ``a \texttt{cut\_added} event was emitted at iteration 7 with \texttt{cut\_type=feasibility} and \texttt{source=air\_subproblem}.''
+\item Convergence plots (Figure 6) are derived from the event stream, not from print parsing.
+\item Reproducibility: the event stream is the audit trail of a run.
+\end{itemize}
+
+\subsection{Determinism and reproducibility}
+
+\begin{itemize}[leftmargin=*]
+\item Every random operation goes through \texttt{RNGPort}. No \texttt{numpy.random} calls anywhere outside the \texttt{NumpyRNG} adapter. CI runs a grep against this.
+\item Every \texttt{Instance} records the seed it was generated from.
+\item Every \texttt{RunResult} records the \texttt{Instance.content\_hash} and the full \texttt{SolverConfig}.
+\item Solver behavior is deterministic given a seed (Gurobi's \texttt{Seed} parameter is set, threads pinned to 1 in deterministic mode).
+\end{itemize}
+
+\section{The Test Pyramid}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  every node/.style={align=center}
+]
+% Pyramid layers (compact: total height 4.5 units)
+\fill[green!20, draw=green!50!black] (0,0) -- (8,0) -- (7,1.0) -- (1,1.0) -- cycle;
+\node at (4, 0.5) {\textbf{L0 --- Domain unit tests} \;\;\scriptsize($\sim$500 tests, $<$\,30\,s total)};
+
+\fill[teal!20, draw=teal!60!black] (1,1.0) -- (7,1.0) -- (6.2,2.0) -- (1.8,2.0) -- cycle;
+\node at (4, 1.5) {\textbf{L1 --- Model builder tests}\;\;\scriptsize ($\sim$80 tests, $\sim$30\,s)};
+
+\fill[blue!20, draw=blue!60!black] (1.8,2.0) -- (6.2,2.0) -- (5.4,3.0) -- (2.6,3.0) -- cycle;
+\node at (4, 2.5) {\textbf{L2 --- Algorithmic tests}\;\;\scriptsize ($\sim$30 tests, oracle-based)};
+
+\fill[purple!20, draw=purple!60!black] (2.6,3.0) -- (5.4,3.0) -- (4.6,4.0) -- (3.4,4.0) -- cycle;
+\node at (4, 3.5) {\textbf{L3 --- Use-case tests}\;\;\scriptsize ($\sim$15 tests, mocked)};
+
+\fill[red!20, draw=red!60!black] (3.4,4.0) -- (4.6,4.0) -- (4,4.7) -- cycle;
+\node[font=\scriptsize] at (4, 4.3) {\textbf{L4 E2E}};
+
+% Right-side annotations
+\node[anchor=west, font=\scriptsize\itshape, gray] at (8.3, 0.5) {Pure functions, no I/O};
+\node[anchor=west, font=\scriptsize\itshape, gray] at (8.3, 1.5) {Structural, fast solver};
+\node[anchor=west, font=\scriptsize\itshape, gray] at (8.3, 2.5) {Vs.\ reference oracle};
+\node[anchor=west, font=\scriptsize\itshape, gray] at (8.3, 3.5) {Wiring, test doubles};
+\node[anchor=west, font=\scriptsize\itshape, gray] at (8.3, 4.3) {Golden tests, nightly};
+
+\end{tikzpicture}
+\caption{The test pyramid. Many fast tests at the base; few slow tests at the top. Total CI runtime $<$\,10\,minutes (excluding nightly L4). The shape is what makes revision-round changes safe and fast.}
+\end{figure}
+
+\paragraph{What goes where.}
+\begin{itemize}[leftmargin=*]
+\item \textbf{L0 (domain unit):} every pure function in Layers 1--3 of the domain core. Property tests, snapshot tests, hand-computed examples. These run on every save.
+\item \textbf{L1 (model builder):} structural tests of the assembled model --- variable counts, constraint counts, benchmark reductions. Uses a fast in-process LP solver (HiGHS) for tiny solves.
+\item \textbf{L2 (algorithmic):} the central correctness suite. Each Benders implementation against the monolithic oracle on a curated tiny-instance set. Cut validity tests.
+\item \textbf{L3 (use-case):} use cases with all dependencies mocked. Verify wiring, event emission, determinism. Fast.
+\item \textbf{L4 (end-to-end):} a handful of full-pipeline runs on medium instances with real Gurobi. Outputs are compared to pinned ``golden'' result hashes. If a refactor accidentally changes a numerical result, this catches it. Slow --- runs nightly, not on every commit.
+\end{itemize}
+
+\section{What This Buys You at Revision Time}
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\small
+\begin{tabularx}{\textwidth}{p{4cm}X}%修改成两列，第一列小，第二列占满剩余空间
+\toprule
+\textbf{Likely reviewer request} & \textbf{What changes in the codebase} \\
+\midrule
+``Re-run §5.3 with $\theta = 0.15$'' & Single config value. No code change. Re-run experiment. \\
+``Add a Gini-equity benchmark'' & New pure function \texttt{gini\_equity\_objective}; one new use-case config. Existing benchmarks untouched. \\
+``Compare against CPLEX'' & New \texttt{CplexAdapter} implementing \texttt{LPSolverPort} / \texttt{MILPSolverPort}. Run contract tests to verify equivalence. No domain code touched. \\
+``Show that the air capacity constraint drives the result'' & Toggle (C5) off in \texttt{ModelConfig}. Existing reduction tests guarantee the rest of the model still works. \\
+``Are the cuts you generate actually valid?'' & Point to the cut-validity test suite at L2. \\
+``How do you know your nested Benders solves the same problem as direct MILP?'' & Point to the equivalence-on-tiny-instances tests against the monolithic oracle. \\
+``Can you replicate the result on a different seed?'' & Re-run with \texttt{--seed 7}. Determinism tests guarantee replication is meaningful. \\
+\bottomrule
+\end{tabularx}
+\caption{Architectural payoff. Each common reviewer request maps to a small, contained change.}
+\end{table}
+
+\section{Concrete Implementation Recommendations}
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Language:} Python 3.11+ with strict type hints (\texttt{mypy --strict}). The type system enforces the port/adapter discipline.
+\item \textbf{Algebraic modeling:} Pyomo or \texttt{python-mip}. Wrap the modeling library so it lives behind \texttt{ModelCompilerPort} --- domain-layer \texttt{Model} is solver-agnostic.
+\item \textbf{Solvers:} Gurobi as primary; HiGHS as a free open-source fallback (also useful for fast LP tests). All accessed via \texttt{LPSolverPort} / \texttt{MILPSolverPort}.
+\item \textbf{Test framework:} \texttt{pytest} + \texttt{hypothesis} (property-based). \texttt{hypothesis} is what makes property tests on the model builder practical.
+\item \textbf{Config:} \texttt{pydantic} v2 for config schemas; YAML for actual config files.
+\item \textbf{Determinism:} pin \texttt{Method=2} and \texttt{Seed} on Gurobi; \texttt{Threads=1} in deterministic mode (relax to multi-thread for production runs after determinism is verified).
+\item \textbf{CI:} run L0--L3 on every PR ($<$\,10 min). L4 nightly. Coverage target: $>$\,90\% on the domain core, $>$\,75\% on adapters.
+\end{enumerate}
+
+\section{Summary --- The Three Properties This Architecture Guarantees}
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Correctness is verifiable.} The pure-core + oracle-pattern combination means every algorithmic claim in the paper has a corresponding test that exercises it. ``We solved the problem correctly'' is not a hope; it is a CI status.
+\item \textbf{Substitution is cheap.} Swapping a solver, an LP norm, an equity objective, or a network generator is a typed change at one boundary. The rest of the codebase is statically guaranteed to remain consistent.
+\item \textbf{Reproducibility is automatic.} Content-addressed instances + injected RNG + structured event logs mean any reported result can be regenerated bit-for-bit, on any machine, six months later --- the property reviewers care about most when they ask for revisions.
+\end{enumerate}
+
+\noindent The cost of this discipline is upfront design effort. The benefit is a codebase that survives 18 months of revision rounds without rotting --- which, for a methodological paper, is the difference between landing the publication and abandoning it.
+
+\end{document}

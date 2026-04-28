@@ -1,0 +1,9 @@
+name,value
+complexity_profile,high
+instance_sizes,"40,60,80"
+analysis_instance_size,60
+k_shortest_paths,2
+golden_hour,60
+theta_values,"0.01,0.02,0.03,0.05,0.08,0.12,0.16,0.2"
+scenario_count,12
+solver_time_limit_s,16.0

@@ -1,0 +1,777 @@
+\documentclass[a4paper,fleqn]{cas-sc}
+\usepackage[authoryear,longnamesfirst]{natbib}
+
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage{rotating}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+
+
+% -------------------------------------------------
+% Shared math macros (kept in one place for consistency)
+% -------------------------------------------------
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{remark}{Remark}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\Real}{\mathbb{R}}
+\newcommand{\Expec}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\Prhat}{\widehat{\mathbb{P}}}
+\newcommand{\Ambig}{\mathcal{B}_{\theta}}
+\newcommand{\Tmax}{T_{\max}}
+\newcommand{\CCP}{\mathrm{CCP}}
+\newcommand{\LZ}{\mathrm{LZ}}
+\newcommand{\MTF}{\mathrm{MTF}}
+\newcommand{\SA}{\mathrm{SA}}
+\newcommand{\GH}{\mathrm{GH}}
+\newcommand{\1}{\mathbf{1}}
+
+\graphicspath{{../Project_structure/medevac_loc/out/paper_assets/figures/}}
+
+\begin{document}
+\let\WriteBookmarks\relax
+\def\floatpagepagefraction{1}
+\def\textpagefraction{.001}
+
+\shorttitle{DRO Location-Allocation for Air--Ground MEDEVAC}
+\shortauthors{Kejun Xu et~al.}
+
+\title[mode = title]{A Distributionally Robust Location-Allocation Method for Air--Ground Intermodal Medical Evacuation}
+
+\author[1]{Kejun Xu}[orcid=0000-0001-7511-2910]
+\credit{Conceptualization; Methodology; Software; Writing -- original draft}
+\ead{617133511@qq.com}
+
+\author[1]{Di Shen}
+\credit{Methodology; Validation; Writing -- review \& editing}
+\ead{shendi1103@163.com}
+
+\author[1]{Fuping Yu}
+\cormark[1]
+\credit{Supervision; Conceptualization; Writing -- review \& editing}
+\ead{junjingj@163.com}
+
+\address[1]{College of Air Traffic Control and Navigation, Air Force Engineering University, Xi'an, Shaanxi, China}
+
+\cortext[cor1]{Corresponding author.}
+
+% =============================================================
+% Abstract
+% =============================================================
+\begin{abstract}
+Existing medical evacuation (MEDEVAC) facility-location models are uniformly single-mode: they consider only ground ambulances on a road network or only helicopters with unconstrained point-to-point distances. This single-mode assumption leads to facility configurations that fail to exploit intermodal synergy and that perform poorly under travel-time and demand perturbations. We develop a distributionally robust location-allocation method for air--ground intermodal MEDEVAC that treats both networks as structured inputs and the location of the coupling facility (the landing zone, LZ) as a decision. The method has three components: (i) a tri-objective mixed-integer linear program (MILP) on a coupled air--ground network with two structurally novel constraints---air corridor capacity and transshipment coupling at LZ nodes---that together create endogenous feedback between the networks; (ii) a two-stage Wasserstein distributionally robust optimisation (DRO) reformulation with joint ambiguity over demand and dual travel times, yielding a tractable extensive-form MILP via $\ell_1$-norm duality; (iii) a nested Benders decomposition whose ground and air subproblems are linked only through transshipment interface prices, whose air-side feasibility cuts formalise the synergy mechanism, and which is accelerated by four structure-aware strategies. Computational experiments on instances with up to $|V_g|=80$ ground nodes show that the proposed formulation achieves the highest service accessibility and shortest average evacuation time among the tested benchmarks on a representative medium instance, that the nested split matches direct-MILP objective values on the size sweep, and that increasing the Wasserstein radius improves held-out worst-case SA before plateauing.
+\end{abstract}
+
+\begin{keywords}
+Facility location \sep Medical evacuation \sep Distributionally robust optimisation \sep Wasserstein ambiguity \sep Benders decomposition \sep Intermodal networks
+\end{keywords}
+
+\maketitle
+
+
+% =============================================================
+% SECTION 1: INTRODUCTION
+% =============================================================
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{The Air--Ground Medical Evacuation Location Problem}
+\label{sec:intro-problem}
+
+Medical evacuation (MEDEVAC) is a time-critical logistics system: casualties sustained in combat, mass-casualty incidents, or remote operations must reach a medical treatment facility (MTF) within the so-called \emph{Golden Hour}---the empirical time window, denoted $\Tmax$, during which timely surgical care dramatically improves survival probability \citep{kotwalEffectGoldenHour2016,malsbyPrehospitalBloodProduct2013}. Two modes of transport are available. Ground ambulances operate on the road network, offering dense spatial coverage but moderate speed. Air ambulances---collectively including rotary-wing helicopters and fixed-wing aircraft---operate on a set of designated air corridors, offering high speed but sparse landing infrastructure and capacity-limited airspace. For simplicity of exposition, this paper refers to both as ``air ambulances''; the formulation accommodates either asset type without structural change. In practice, neither mode alone can reach every demand node within $\Tmax$: the road network is too slow for distant injuries, while the air network cannot land at arbitrary points and its corridors become congested under operational load. A critical piece of infrastructure therefore sits between the two modes: the \emph{casualty collection point} (CCP), a ground-accessible intermediate facility where casualties are consolidated, stabilised, and prepared for onward transport, either by ground to an MTF or by air from a nearby landing zone (LZ).
+
+The planning question is therefore not \emph{which} mode to use but \emph{where to place the facilities that couple the two modes together}. We distinguish this problem from standard facility location along three axes. First, the evacuation network is a \emph{coupled dual network}: demand can be routed on the ground graph $G_g$, on the air graph $G_a$, or on an intermodal path that traverses both. Second, the \emph{location of the transshipment node}---the LZ at which casualties are handed from ground to air transport---is itself a decision, not a fixed input; moving an LZ reshapes the coupling between the two networks. Third, the Golden Hour is a hard time-window constraint on end-to-end travel time, spanning the ground leg, the transfer, and the air leg together, rather than a per-leg or per-hub constraint as in classical intermodal hub location. Figure~\ref{fig:concept} illustrates these three elements.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.85\linewidth]{Figure1.png}
+  \caption{The coupled dual-network MEDEVAC location problem and its three evacuation modes.}
+  \label{fig:concept}
+\end{figure}
+
+Concretely, the planner must decide which CCPs and LZs to open, and how to assign each demand node's casualty load to one of three evacuation modes---ground-only (G), air-mode (A), or intermodal (G-to-A)---under uncertainty in casualty demand and in both ground and air travel times. Facility locations are decided \emph{ex ante}; mode and flow assignments adapt \emph{ex post} to the realised operational scenario. The goal is to maximise spatial accessibility (SA)---a gravity-kernel coverage metric that rewards short evacuation times---and its equitable distribution across demand nodes, minimise cost, and guarantee Golden Hour compliance with a distributional-robustness certificate.
+
+The problem we address can be stated concisely as follows. Given a coupled ground--air network and empirical samples of demand and travel-time perturbations, the task is to determine the locations of CCPs and LZs, and the demand-to-mode assignment policy, that maximise worst-case expected SA (equitably distributed) subject to Golden Hour, capacity, and intermodal coupling constraints, and at bounded cost.
+
+\subsection{Research Gap, Contributions, and Paper Organization}
+\label{sec:intro-contrib}
+
+Three gaps in the literature are relevant to the present work, arranged in order of narrowing scope. \emph{Gap 1 (MEDEVAC literature).} Existing military MEDEVAC location and dispatching models are uniformly single-mode: they consider air assets only, treat distances as Euclidean, and never include a road network or transshipment location as a decision \citep{jenkinsApproximateDynamicProgramming2021a,lejeuneChanceConstrainedProgrammingDecisionDependent2018c}. \emph{Gap 2 (intermodal literature).} Logistics intermodal-location models do handle network coupling through hubs, but they lack the Golden Hour constraint on end-to-end travel, the coverage--equity--cost tri-objective structure, and the distributional-uncertainty treatment required for medical evacuation \citep{alumurPerspectivesModelingHub2021,decamargoBendersDecompositionUncapacitated2008a}. \emph{Gap 3 (DRO literature).} Wasserstein DRO has been applied to a variety of single-network optimisation problems \citep{mohajerinesfahaniDatadrivenDistributionallyRobust2018,gaoDistributionallyRobustStochastic2023,kuhnWassersteinDistributionallyRobust2019}, but not to coupled dual-network location where uncertainty affects both networks asymmetrically---demand load propagates simultaneously to both networks through the mode-assignment variables, while ground and air travel-time uncertainty enter the Golden Hour constraint through different legs of the same path. Table~\ref{tab:lit} positions this paper against representative references.
+
+The present paper fills all three gaps with three methodological novelties.
+\begin{itemize}
+\item[\textbf{(C1)}] \emph{The first tri-objective MILP formulation for air--ground intermodal MEDEVAC location-allocation on structurally represented coupled networks.} Two new constraints---air corridor capacity (C5) on arc-level air flow, and transshipment coupling (C6) at each LZ---introduce endogenous feedback between the ground and air subproblems. Section~\ref{sec:reduction} proves that removing either constraint collapses the model to a classical single-network form; the conjunction is therefore the minimal structural increment distinguishing the formulation.
+\item[\textbf{(C2)}] \emph{A two-stage Wasserstein DRO reformulation with joint ambiguity over demand and dual travel-time uncertainty.} Stage~1 fixes facility locations \emph{ex ante}; Stage~2 adapts mode and flow assignments to realised scenarios. Under the type-1 Wasserstein metric with $\ell_1$ norm on bounded box support, strong duality yields a tractable extensive-form MILP of the same size order as the scenario stochastic-programming extensive form. Unlike prior DRO facility-location work, the ambiguity set is constructed over the joint $(\tilde d, \tilde t_g, \tilde t_a)$ vector, preserving empirical correlations between demand surges and degraded travel conditions.
+\item[\textbf{(C3)}] \emph{A nested Benders decomposition tailored to the dual-network structure.} Stage~2 splits into a ground LP and an air LP connected through transshipment interface prices $\pi_k$. Air-side feasibility cuts encode the synergy mechanism---the mathematical transfer of air-network congestion information back to ground-side facility decisions. Four structure-aware acceleration strategies, including dual-network-specific valid inequalities, are designed to improve convergence on the coupled-network structure.
+\end{itemize}
+
+The central research question driving this work is the following: how should intermodal MEDEVAC facilities be located on a coupled air--ground network so that the resulting configuration is simultaneously coverage-effective, equitable, cost-efficient, and robust to distributional uncertainty?
+
+The remainder of the paper is organised as follows. Section~\ref{sec:litreview} reviews three literature streams and synthesises the gap. Section~\ref{sec:formulation} develops the deterministic MILP, proves four reduction propositions, and derives the DRO reformulation. Section~\ref{sec:method} presents the nested Benders decomposition, derives optimality and feasibility cuts, and describes four acceleration strategies. Section~\ref{sec:computation} reports the computational study, including algorithmic performance, the value of intermodal coupling, and sensitivity plus out-of-sample robustness. Section~\ref{sec:conclusion} concludes.
+
+
+\begin{table*}[width=.95\linewidth,pos=h]
+\caption{Literature positioning}
+\label{tab:lit}%图题不要去提这些事：y是什么之类的
+\small
+\begin{tabular}{p{3cm}ccccccp{1cm}p{2cm}}
+\toprule
+Reference & Loc. & Ground & Air & Coupling & Multi-obj. & Uncertainty & Decomp. & Method \\
+\midrule
+\citet{jenkinsApproximateDynamicProgramming2021a}         & Y & --  & Y  & -- & Y & Stoch.       & --      & ADP                    \\
+\citet{lejeuneChanceConstrainedProgrammingDecisionDependent2018c} & Y & --  & Y  & -- & Y & Chance con.  & --      & MINLP                  \\
+\citet{alumurPerspectivesModelingHub2021}                 & Y & Y   & -- & Hub & -- & Deterministic & --      & Survey                 \\
+\citet{decamargoBendersDecompositionUncapacitated2008a}   & Y & Y   & -- & Hub & -- & Deterministic& Benders & Hub location           \\
+\citet{taherkhaniProfitMaximizingHub2019}                 & Y & Y   & -- & Hub & -- & Deterministic & --      & Hub MILP               \\
+\citet{mohajerinesfahaniDatadrivenDistributionallyRobust2018} & -- & --  & -- & -- & -- & Wasserstein  & --      & DRO theory             \\
+\citet{bansalDecompositionAlgorithmsTwoStage2018}         & -- & --  & -- & -- & -- & DRO          & L-shaped & DRO decomposition     \\
+\textbf{This paper}               & \textbf{Y} & \textbf{Y} & \textbf{Y} & \textbf{Y} & \textbf{Y} & \textbf{Wasserstein} & \textbf{Nested Benders} & \textbf{DRO + Nested B.}  \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+
+% =============================================================
+% SECTION 2: LITERATURE REVIEW
+% =============================================================
+\section{Literature Review}
+\label{sec:litreview}
+
+\subsection{Location-Allocation Models for Medical Evacuation}
+\label{sec:lit-medevac}
+
+Two sub-streams of location models are directly relevant. In \emph{military MEDEVAC location and dispatching}, \citet{jenkinsApproximateDynamicProgramming2021a} formulate an approximate dynamic programming approach to MEDEVAC dispatching on the air network with Euclidean distances; their formulation does not admit a road network and does not make the LZ location a decision. \citet{lejeuneChanceConstrainedProgrammingDecisionDependent2018c} develop a chance-constrained mixed-integer nonlinear program with decision-dependent uncertainty, motivated in part by MEDEVAC applications, but still with a single (air) transport mode and without a transshipment decision. The limitation shared across this stream is fundamental to its shared premise: the evacuation network is modelled as single-mode (air-only) with unconstrained point-to-point distances, so there is no road network, no transshipment location decision, and no mode-assignment variable.
+
+In \emph{civilian emergency medical services (EMS) location}, the classical strand comprises covering models---the maximum covering location problem (MCLP) of \citet{churchMAXIMALCOVERINGLOCATION1974,murrayMaximalCoverageLocation2015}, the location set-covering problem (LSCP) of \citet{toregasLocationEmergencyService1971}, and their many extensions---and the $p$-median family \citep{hakimiOptimumLocationsSwitching1964,daskinNetworkDiscreteLocation1997}. Dynamic redeployment models address the operational horizon: \citet{yueEfficientSimulationBasedApproach2012} develop a simulation-based approach to ambulance fleet allocation and dynamic redeployment, and \citet{masonSimulationRealTimeOptimised2013} investigate real-time optimised relocation for improving ambulance operations. A small number of EMS models consider helicopter emergency services (HEMS), but they typically treat air access as a Euclidean coverage radius rather than as routing on a structured network \citep{schuurmanModellingOptimalLocation2009}. As a consequence, civilian EMS location models operate on a single road network and are ground-dominant. In synthesis: military MEDEVAC location is uniformly single-mode and air-only; civilian EMS location is uniformly single-network and ground-dominant. Neither stream offers a \emph{coupled dual-network} formulation in which ground and air networks interact through a decision-variable transshipment node.
+
+\subsection{Multimodal and Intermodal Facility Location}
+\label{sec:lit-intermodal}
+
+The transportation and logistics literatures provide the methodological ancestry for coupled-network location. Two clusters are most relevant. \emph{Hub-and-spoke intermodal location}: the survey of \citet{alumurPerspectivesModelingHub2021} catalogues hub location problems and their variants and identifies open directions; \citet{decamargoBendersDecompositionUncapacitated2008a} develop Benders decomposition for the uncapacitated multiple allocation hub location problem; \citet{taherkhaniProfitMaximizingHub2019} extend the hub paradigm to profit-maximising settings with multiple allocation strategies. \emph{Urban air mobility (UAM) and air-taxi location}: \citet{rajendranAirTaxiService2020} review the emerging air-taxi service literature, including vehicle configuration, network design, and demand prediction; this stream is methodologically adjacent but operates on a future airspace without explicit ground-to-air transshipment operations and without the Golden Hour constraint.
+
+The methodological insight contributed by this stream is that \emph{intermodal location problems have a natural decomposable structure}: decisions on one network affect the other only through transshipment nodes, which makes Benders decomposition a natural algorithmic framework \citep{rahmanianiBendersDecompositionAlgorithm2017}. We adopt this insight in Section~\ref{sec:method}. Three MEDEVAC-specific features are absent from this literature, however: (i) a time-critical Golden Hour constraint on \emph{end-to-end} travel time, rather than per-leg constraints; (ii) a multi-objective (coverage + equity + cost) formulation; (iii) distributional-uncertainty treatment. All three features interact: the Golden Hour spans the coupled path and therefore cannot be decomposed; equity ties DN-level outcomes together through a maximin objective; uncertainty correlates demand and travel times across both networks.
+
+\subsection{Distributionally Robust Optimisation in Facility Location}
+\label{sec:lit-dro}
+
+The DRO literature relevant to our setting has three slices. \emph{General Wasserstein DRO theory}: \citet{mohajerinesfahaniDatadrivenDistributionallyRobust2018} establish tractable reformulations of Wasserstein-DRO problems with LP-expressible inner problems, yielding strong-duality results that convert the distributional supremum into a finite convex program. \citet{gaoDistributionallyRobustStochastic2023} extend these results and provide performance guarantees for data-driven Wasserstein DRO; \citet{kuhnWassersteinDistributionallyRobust2019} give a tutorial review of Wasserstein DRO for data-driven decision-making; \citet{chenDistributionallyRobustOptimization2019} study DRO with infinitely constrained ambiguity sets. \emph{DRO in applied optimisation under uncertainty}: \citet{xiongDistributionallyRobustOptimization2017} develop a DRO model for unit commitment under wind-power uncertainty, illustrating the moment-based ambiguity set approach on a single-network planning problem. \emph{Decomposition for DRO}: the combination of Wasserstein DRO with Benders-type decomposition is a proven pattern for two-stage stochastic programs, in which the master handles the here-and-now decisions and scenario-indexed subproblems handle the recourse under each sampled realisation \citep{bansalDecompositionAlgorithmsTwoStage2018}.
+
+Existing DRO facility-location models do not address the specific technical challenge arising from the coupled dual-network setting. Three features make the extension non-trivial. \emph{First}, demand uncertainty loads \emph{both} networks simultaneously through the mode-assignment variables $z_i^\omega$: a surge in casualties at node $i$ propagates to both the ground subproblem (via ground-only and intermodal-leg demand) and the air subproblem (via air-mode and intermodal-leg demand). \emph{Second}, ground and air travel-time uncertainty enter the \emph{same} Golden Hour constraint through \emph{different legs}---a given evacuation path may have an uncertain ground-leg time and an uncertain air-leg time, and the constraint $T_i^\omega \le \Tmax$ bounds their sum. \emph{Third}, the Wasserstein ambiguity set must be constructed over the \emph{joint} $(\tilde d, \tilde t_g, \tilde t_a)$ support rather than as a product of marginals, so that empirical correlations between demand surges and degraded travel conditions---observed, for example, in coordinated operations---are preserved.
+
+\subsection{Research Gap Synthesis}
+\label{sec:lit-gap}
+
+The three streams above intersect at an empty cell. \emph{First}, military MEDEVAC location models are single-mode and ignore ground--air coupling. \emph{Second}, intermodal location models from logistics provide the decomposition methodology but lack Golden Hour, multi-objective, and uncertainty features. \emph{Third}, Wasserstein DRO facility-location models handle uncertainty on single networks but have not been adapted to coupled dual-network settings with asymmetric uncertainty. This paper sits at the intersection of all three, contributing a tri-objective MILP on coupled networks (C1), a Wasserstein DRO reformulation with joint demand and dual travel-time uncertainty (C2), and a nested Benders decomposition tailored to the dual-network structure (C3). Figure~\ref{fig:positioning} renders this positioning visually.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.9\linewidth]{figure2.pdf}
+  \caption{Research positioning: this paper at the intersection of three literature streams.}
+  \label{fig:positioning}
+\end{figure}
+
+% =============================================================
+% SECTION 3: PROBLEM AND FORMULATION
+% =============================================================
+\section{Problem Description and Model Formulation}
+\label{sec:formulation}
+
+\subsection{Problem Description and Network Setting}
+\label{sec:problem}
+
+We now make the setting precise. There are two given networks. The \emph{ground network} $G_g = (V_g, E_g)$ represents the road network. Each edge $e \in E_g$ has a nominal travel time $t_g^0(e)$ derived from road-type speed and length, with the realised ground travel time $\tilde t_g(e)$ uncertain around this nominal value (see Section~\ref{sec:dro}). The \emph{air network} $G_a = (V_a, E_a)$ represents designated air corridors. Each edge $e \in E_a$ has a nominal travel time $t_a^0(e)$, a realised travel time $\tilde t_a(e)$, and a corridor capacity $u_a(e) \in \Real_+ \cup \{\infty\}$ limiting the arc flow. Both networks are exogenous inputs: their vertex sets, edge sets, and edge attributes are determined by road infrastructure, terrain, and airspace management decisions made outside the scope of this paper. In particular, the paper does \emph{not} address how the air corridor network is constructed---that is a separate planning problem left for future work.
+
+The two networks are coupled at a set of \emph{transshipment-eligible nodes} $V_t \subseteq V_g \cap V_a$, at which casualties can be handed from a ground vehicle to a helicopter. \emph{Demand nodes} (DNs) are collected in the set $\mathcal{I} \subset V_g$. Each DN $i \in \mathcal{I}$ has a nominal demand $d_i^0 \in \Real_+$, the expected number of casualties generated at $i$ in the planning period, with the realised demand $\tilde d_i$ uncertain around $d_i^0$. Three facility types are relevant:
+\begin{enumerate}
+  \item \textbf{Casualty collection points} (CCPs) at candidate sites $\mathcal{J} \subset V_g$ are intermediate ground-consolidation facilities; casualties handled by a CCP incur a loading time $\tau^{\mathrm{ld}}$, which also absorbs any on-site triage duration.
+  \item \textbf{Landing zones} (LZs) at candidate sites $\mathcal{K} \subseteq V_t$ are the air--ground interface; a casualty handed from a ground vehicle to a helicopter at an LZ incurs a transfer time $\tau^{\mathrm{tr}}$.
+  \item \textbf{Medical treatment facilities} (MTFs) at sites $\mathcal{M}$ are the destinations. In this paper, MTFs are \emph{fixed} (not decision facilities); their locations and capacities are inputs. This restriction keeps the decision space focused on the coupling facilities (CCPs and LZs), which are where the problem's structural novelty lies. Including MTF location as a decision is an orthogonal extension.
+\end{enumerate}
+
+Each DN is assigned to one of three evacuation modes. \emph{Ground-only (G):} $i \to j \in \mathcal{J} \to m \in \mathcal{M}$, entirely on $G_g$. The end-to-end travel time is $T_i^G = t_g(i,j) + \tau^{\mathrm{ld}} + t_g(j,m)$, where $t_g(\cdot,\cdot)$ denotes the ground-network shortest travel time. \emph{Air-mode (A):} $i \to k \in \mathcal{K}$ on $G_g$, then $k \to m$ on $G_a$. Note that a pure air mode would require the helicopter to land at the DN, which is generally infeasible in practice; thus even the ``air mode'' has a ground first leg from the DN to an LZ. The end-to-end time is $T_i^A = t_g(i,k) + \tau^{\mathrm{tr}} + t_a(k,m)$. \emph{Intermodal (I):} $i \to j \in \mathcal{J} \to k \in \mathcal{K}$ on $G_g$, then $k \to m$ on $G_a$; the end-to-end time is $T_i^I = t_g(i,j) + \tau^{\mathrm{ld}} + t_g(j,k) + \tau^{\mathrm{tr}} + t_a(k,m)$. Figure~\ref{fig:modes} depicts the three modes.
+
+The Golden Hour constraint bounds the end-to-end time: $T_i^\omega \le \Tmax$ for every DN $i$ and every mode $\omega$ to which it is assigned (with positive fraction). The planning decision is (a) which CCPs and LZs to open, and (b) how to assign each DN's load to a mode-and-path combination.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.95\linewidth]{Figure3.png}
+  \caption{The three evacuation modes on the coupled network. (a) Ground-only: demand $i \to$ CCP $j \to$ MTF $m$, entirely on $G_g$, with handling time $\tau^{\mathrm{ld}}$ at the CCP. (b) Air-mode: demand $i \to$ LZ $k$ on $G_g$, then $k \to m$ on $G_a$, with transfer time $\tau^{\mathrm{tr}}$ at the LZ. (c) Intermodal: demand $i \to$ CCP $j \to$ LZ $k$ on $G_g$, then $k \to m$ on $G_a$, with both handling times in succession.}
+  \label{fig:modes}
+\end{figure}
+
+\subsection{Notation and Modeling Choices}
+\label{sec:notation}
+
+Table~\ref{tab:notation} collects all sets, parameters, and decision variables. Three modeling choices deserve explicit justification because they shape the subsequent formulation and solution method.
+
+The first choice concerns the mode-assignment variables. We relax $z_i^\omega$ to the continuous interval $[0,1]$, interpreting it as the \emph{fraction} of DN $i$'s casualty load routed through mode $\omega \in \Omega = \{G, A, I\}$. The closure constraint $\sum_\omega z_i^\omega = 1$ then asserts that every casualty at $i$ is routed through exactly one of the three modes (the fractions sum to the whole). A concrete example: if $z_i^G = 0.6$ and $z_i^A = 0.4$, then 60\% of the casualties generated at DN $i$ are evacuated by ground and the remaining 40\% by air. The fractional relaxation is faithful to the planning timescale---casualties at a DN arrive as a batch spread over the operational period, not as indivisible units---and it keeps Stage~2 linear, which is essential for both Wasserstein duality (Section~\ref{sec:dro}) and Benders decomposition (Section~\ref{sec:method}).
+
+The second choice concerns the representation of ground flow. For each origin--destination pair of interest---DN to CCP, CCP to LZ, CCP to MTF, LZ to MTF---we precompute the $K$ shortest paths on the corresponding network. Path-flow variables $q^G_{i,j,m,p}$, $q^A_{i,k,m,p}$, $q^I_{i,j,k,m,p}$ are indexed over these finite path catalogs, where $p$ denotes the path rank within its catalog ($p = 1$ for the shortest path, up to $p = K$). Writing $T_i^\omega$ for the end-to-end travel time of the particular path assigned to DN $i$ under mode $\omega$, a path is omitted from the catalog whenever $T_i^\omega > \Tmax$; this enforces the Golden Hour constraint cleanly without requiring any big-M reformulation.
+
+The third choice is a hybrid arc-and-path representation. Ground flow uses path variables ($q^G, q^I$ on ground legs); air flow uses \emph{arc} variables $f_a(e) \ge 0$. This hybrid is dictated by the constraint structure: the air corridor capacity (C5) is an arc-level constraint $f_a(e) \le u_a(e)$, so arc variables are required; the transshipment coupling (C6) equates ground inflow to air outflow at each LZ, for which arc variables on the air side are again natural.
+
+\begin{table}[width=.95\linewidth,pos=h]
+\caption{Notation.}
+\label{tab:notation}
+\small
+\begin{tabular}{p{2.3cm}p{5.8cm}}
+\toprule
+Symbol & Definition \\
+\midrule
+\multicolumn{2}{l}{\emph{Sets}} \\
+$\mathcal{I}$ & demand nodes (DNs), $\mathcal{I} \subset V_g$ \\
+$\mathcal{J}$ & candidate CCP sites, $\mathcal{J} \subset V_g$ \\
+$\mathcal{K}$ & candidate LZ sites, $\mathcal{K} \subseteq V_t$ \\
+$\mathcal{M}$ & MTF sites (fixed), $\mathcal{M} \subseteq V_g \cup V_a$ \\
+$E_g, E_a$ & ground and air edges \\
+$\Omega$ & modes $\{G, A, I\}$ \\
+$\mathcal{P}^\omega$ & path catalogs for each mode (Assumption M2) \\
+\midrule
+\multicolumn{2}{l}{\emph{Deterministic parameters}} \\
+$t_a(e), u_a(e)$ & air-arc travel time / corridor capacity \\
+$c_j^{\CCP}, c_k^{\LZ}$ & opening cost of CCP $j$ / LZ $k$ \\
+$\kappa_j^{\CCP}, \kappa_k^{\LZ}, \kappa_m^{\MTF}$ & throughput capacities \\
+$\Tmax$ & Golden Hour \\
+$\tau^{\mathrm{ld}}, \tau^{\mathrm{tr}}$ & CCP-loading / LZ-transfer times \\
+$\lambda$ & accessibility decay rate \\
+\midrule
+\multicolumn{2}{l}{\emph{Uncertain parameters}} \\
+$\tilde d_i$ & demand at node $i$ \\
+$\tilde t_g(e)$ & ground-edge travel time \\
+$\tilde t_a(e)$ & air-arc travel time \\
+$\xi$ & stacked vector $(\tilde d, \tilde t_g, \tilde t_a) \in \Xi$ \\
+\midrule
+\multicolumn{2}{l}{\emph{Stage-1 decision variables}} \\
+$y_j^{\CCP} \in \{0,1\}$ & 1 iff CCP $j$ is opened \\
+$y_k^{\LZ} \in \{0,1\}$ & 1 iff LZ $k$ is opened \\
+\midrule
+\multicolumn{2}{l}{\emph{Stage-2 decision variables}} \\
+$z_i^\omega \in [0,1]$ & mode-assignment fraction (Assumption M1) \\
+$q^\omega_{\cdot}$ & path-flow fractions on catalog $\mathcal{P}^\omega$ \\
+$f_a(e) \ge 0$ & air-arc flow \\
+$\phi_k \ge 0$ & LZ throughput (coupling variable) \\
+$\eta \ge 0$ & maximin-equity auxiliary \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\subsection{The Tri-Objective Location-Allocation MILP}
+\label{sec:milp}
+
+We now state the complete deterministic formulation. Three objectives are maximised simultaneously and handled by the augmented $\varepsilon$-constraint method.
+
+The first objective is \emph{spatial accessibility} (SA), a coverage metric following the gravity-kernel formulation of the enhanced two-step floating catchment area (E2SFCA) family \citep{luoEnhancedTwoStepFloating2009,taliEnhancedTwoStepFloating2022}:
+\begin{equation}
+F_1 = \sum_{i \in \mathcal{I}} d_i \cdot \SA_i, \quad \SA_i = \sum_{\omega \in \Omega} z_i^\omega \cdot \varphi(T_i^\omega),
+\label{eq:F1}
+\end{equation}
+where the gravity kernel
+\begin{equation}
+\varphi(T) = \exp(-\lambda T) \cdot \1\{T \le \Tmax\}
+\label{eq:kernel}
+\end{equation}
+is the product of an exponential decay (accessibility degrades continuously with travel time at rate $\lambda$) and an indicator function $\1\{T \le \Tmax\}$ that equals $1$ when $T \le \Tmax$ and $0$ otherwise. The indicator sharply zeroes accessibility beyond the Golden Hour: a path that delivers a casualty after $\Tmax$ contributes nothing to SA, matching the clinical reality that late-arrival interventions yield little medical benefit.
+
+The second objective is \emph{equity}, measured as the SA of the worst-served DN. Rather than equalising SA (which a simple averaging metric would reward even if every DN is poorly served), we enforce a floor on the weakest performer: maximising the smallest $\SA_i$ improves the situation of the worst-off DN regardless of the average. This maximin formulation is
+\begin{equation}
+F_2 = \min_{i \in \mathcal{I}} \SA_i = \eta,
+\quad \text{s.t.} \quad \eta \le \SA_i \ \forall i,
+\label{eq:F2}
+\end{equation}
+linearised by the auxiliary $\eta \in \Real_+$ and $|\mathcal{I}|$ inequalities. We adopt maximin rather than the coefficient of variation or Gini coefficient because it is linear, Benders-friendly, and directly enforces a worst-case accessibility floor.
+
+The third objective is cost:
+\begin{equation}
+F_3 = \sum_{j \in \mathcal{J}} c_j^{\CCP} y_j^{\CCP} + \sum_{k \in \mathcal{K}} c_k^{\LZ} y_k^{\LZ} + \text{(transport cost terms)}.
+\label{eq:F3}
+\end{equation}
+
+The constraint block is organised into six families.
+
+\begin{align}
+&\text{(C1) Golden Hour:} && q^\omega_{\cdot} = 0 \text{ on any path with } T_i^\omega > \Tmax; \label{eq:C1}\\
+&\text{(C2) Mode-assignment closure:} && \sum_{\omega \in \Omega} z_i^\omega = 1, \quad \forall i \in \mathcal{I}; \label{eq:C2}\\
+&\text{(C3) Facility linkage (CCP):} && \sum_{\cdot} q^G_{i,j,\cdot,\cdot} + \sum_{\cdot} q^I_{i,j,\cdot,\cdot,\cdot} \le y_j^{\CCP}, \ \forall i,j; \label{eq:C3a}\\
+&\text{(C3) Facility linkage (LZ):} && \sum_{\cdot} q^A_{i,k,\cdot,\cdot} + \sum_{\cdot} q^I_{i,\cdot,k,\cdot,\cdot} \le y_k^{\LZ}, \ \forall i,k; \label{eq:C3b}\\
+&\text{(C4) Capacity (CCP, LZ, MTF):} && \sum_{i,\cdot} d_i \, q^{\cdot}_{i,j,\cdot,\cdot} \le \kappa_j^{\CCP} y_j^{\CCP}, \ldots; \label{eq:C4}\\
+&\text{(\textbf{C5}) Air corridor capacity:} && f_a(e) \le u_a(e), \quad \forall e \in E_a; \label{eq:C5}\\
+&\text{(\textbf{C6}) Transshipment coupling:} && \!\!\sum_{i,j,m,p} d_i \, q^I_{i,j,k,m,p} + \!\!\sum_{i,m,p} d_i \, q^A_{i,k,m,p}  = \phi_k, \nonumber \\
+& && \phi_k = \sum_{e \in \delta^+(k) \cap E_a} f_a(e), \ \forall k \in \mathcal{K}. \label{eq:C6}
+\end{align}
+Constraints (C5) and (C6) are the structural novelties of the formulation. \emph{(C5)} is an arc-level air-corridor capacity that couples the intermodal and air-mode flows into a shared airspace resource. \emph{(C6)} is a flow-conservation constraint at each LZ: the total ground inflow assigned to modes A and I must equal the LZ throughput $\phi_k$, which must in turn equal the total air outflow on the LZ's outgoing corridors $\delta^+(k)$. Together, (C5) and (C6) create endogenous feedback between the ground subproblem (which selects $\phi_k$ on the inflow side) and the air subproblem (which must route $\phi_k$ within corridor capacity); this feedback is what the nested Benders decomposition in Section~\ref{sec:method} exploits.
+
+To handle the three objectives simultaneously, we adopt the augmented $\varepsilon$-constraint method, which trades off between objectives by constraining all but one:
+\begin{equation}
+(\mathcal{P}) \quad \max_{y,z,q,f_a,\phi,\eta} F_1, \quad \text{s.t. } F_2 \ge \varepsilon_2, \ F_3 \le \varepsilon_3, \ (\ref{eq:C1})\text{--}(\ref{eq:C6}).
+\label{eq:P}
+\end{equation}
+Sweeping $(\varepsilon_2, \varepsilon_3)$ generates the Pareto frontier. Note that the cost constraint $F_3 \le \varepsilon_3$ subsumes the role of an explicit budget and is more flexible for Pareto exploration.
+
+\subsection{Reduction to Canonical Cases}
+\label{sec:reduction}
+
+A recurring question about any new formulation is whether it is genuinely distinct from classical forms or a thinly disguised reparameterisation of them. We answer this question here by showing formally how the full model $(\mathcal{P})$ collapses to well-studied single-network location models when specific structural components are removed. The approach follows the reduction-based novelty-demonstration strategy common in the hub location literature \citep{alumurPerspectivesModelingHub2021,decamargoBendersDecompositionUncapacitated2008a}. In each reduction below we remove one of (C5), (C6), or a whole network, identify the resulting model within the published literature, and summarise the correspondence in Table~\ref{tab:reductions}.
+
+The central claim of contribution (C1) is that the joint presence of (C5) and (C6) is what makes $(\mathcal{P})$ structurally novel: under any single removal, $(\mathcal{P})$ collapses into a model that already exists in the literature. We establish this claim through four propositions.
+
+\begin{proposition}[R1: Remove $G_a$]
+\label{prop:R1}
+If the air network is removed (equivalently, $E_a = \emptyset$), then modes A and I are infeasible, so $z_i^A = z_i^I = 0$ for all $i$, constraints (C5)--(C6) and all air-flow variables vanish, and $(\mathcal{P})$ reduces to a gravity-kernel maximum covering location problem (MCLP) on $G_g$ \citep{murrayMaximalCoverageLocation2015}.
+\end{proposition}
+\begin{proof}
+With $E_a = \emptyset$, (C3)-LZ and (C6) force $y_k^{\LZ} = 0$ and $z_i^A = z_i^I = 0$ for all $i,k$. The remaining model has only ground-only mode with a gravity-kernel SA objective, which is equivalent to a gravity-kernel MCLP with continuous demand fractions \citep{churchMAXIMALCOVERINGLOCATION1974,murrayMaximalCoverageLocation2015}.
+\end{proof}
+
+\begin{proposition}[R2: Remove (C5)]
+\label{prop:R2}
+If air corridor capacity is unconstrained ($u_a(e) = \infty$ for all $e$), then (C5) is inactive and the air network is effectively a free resource. This is the benchmark $\mathrm{B3}$ in Section~\ref{sec:bench}, mimicking the Euclidean-air assumption common in the HEMS and air ambulance literature \citep{schuurmanModellingOptimalLocation2009}.
+\end{proposition}
+\begin{proof}
+Immediate: (C5) becomes $f_a(e) \le \infty$, which imposes no constraint.
+\end{proof}
+
+\begin{proposition}[R3: Remove (C6)]
+\label{prop:R3}
+If transshipment coupling is removed, the ground and air subproblems become independent: ground flow never reaches the air network, and the model decomposes into two separate single-network problems.
+\end{proposition}
+\begin{proof}
+Without (C6), there is no constraint linking $\phi_k$ (which collects ground inflow to LZ $k$) with $f_a(\cdot)$ (which routes air flow out of LZ $k$). The problem partitions into the ground subproblem (variables $y^{\CCP}, z^G, q^G$) and the air subproblem (variables $y^{\LZ}, z^A, q^A, f_a$) with no shared variables or constraints.
+\end{proof}
+
+\begin{proposition}[R4: Single-mode restriction]
+\label{prop:R4}
+If $z_i^A = z_i^I = 0$ for all $i$ (only ground-only mode allowed), then $(\mathcal{P})$ reduces to a capacitated $p$-median problem on $G_g$ with the CCP capacity constraint (C4) acting as the median-capacity bound \citep{daskinNetworkDiscreteLocation1997}.
+\end{proposition}
+\begin{proof}
+With modes A and I eliminated, only ground-only flow remains; the objective becomes a weighted sum of $\exp(-\lambda T_i^G)$ terms, which is an exponentially decaying distance metric. The CCPs play the role of $p$-medians with capacities $\kappa_j^{\CCP}$, giving a capacitated $p$-median formulation \citep{hakimiOptimumLocationsSwitching1964,daskinNetworkDiscreteLocation1997}.
+\end{proof}
+
+\begin{table}[width=.95\linewidth,pos=h]
+\caption{Reductions of the full model to canonical cases.}
+\label{tab:reductions}
+\small
+\begin{tabular}{lp{2.3cm}p{2.3cm}p{2.2cm}}
+\toprule
+Reduction & Removed & Resulting model & References \\
+\midrule
+R1 & $G_a$ (air net.) & Gravity-kernel MCLP on $G_g$ & \citet{churchMAXIMALCOVERINGLOCATION1974,murrayMaximalCoverageLocation2015} \\
+R2 & (C5) air capacity & Euclidean-air intermodal (B3) & \citet{schuurmanModellingOptimalLocation2009} \\
+R3 & (C6) coupling & Two independent single-network models & -- \\
+R4 & modes A, I & Capacitated $p$-median on $G_g$ & \citet{hakimiOptimumLocationsSwitching1964,daskinNetworkDiscreteLocation1997} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{corollary}
+Constraints (C5) and (C6) together are necessary for the formulation to be structurally distinct from classical single-network location models.
+\end{corollary}
+\begin{proof}
+By Propositions~\ref{prop:R1}--\ref{prop:R4}, removing either (C5) or (C6) (or restricting to a single mode) collapses $(\mathcal{P})$ to a model already present in the literature. Hence the \emph{conjunction} (C5) $\land$ (C6) is the minimal set of constraints distinguishing $(\mathcal{P})$.
+\end{proof}
+
+\subsection{DRO Reformulation under Wasserstein Ambiguity}
+\label{sec:dro}
+
+The deterministic model $(\mathcal{P})$ assumes $(d, t_g, t_a)$ are known. In practice all three are uncertain: casualty demand depends on the operational situation; ground travel times vary with road conditions and traffic; air travel times vary with weather and airspace activity. We therefore reformulate $(\mathcal{P})$ as a two-stage distributionally robust programme.
+
+The two-stage structure separates the decisions by the moment at which uncertainty is resolved. In Stage~1 (\emph{here-and-now}), the facility decisions $y = (y^{\CCP}, y^{\LZ})$ are made before the uncertainty $\xi = (\tilde d, \tilde t_g, \tilde t_a)$ is observed. In Stage~2 (\emph{wait-and-see}), the recourse decisions $u = (z, q, f_a, \phi, \eta)$ adapt to the realised $\xi$. Let $h(y, \xi)$ denote the optimal Stage-2 value---the best achievable $F_1$ under $(y, \xi)$ subject to the Stage-2 constraints (C1)--(C6), $F_2 \ge \varepsilon_2$, $F_3 \le \varepsilon_3$.
+
+Given $N$ empirical samples $\{\hat\xi_n\}_{n=1}^N$ of $\xi$ with empirical distribution $\Prhat_N = \frac{1}{N}\sum_n \delta_{\hat\xi_n}$, we construct the Wasserstein ambiguity set
+\begin{equation}
+\Ambig(\Prhat_N) = \{\Prob : W_1(\Prob, \Prhat_N) \le \theta\},
+\label{eq:ball}
+\end{equation}
+where $W_1$ denotes the type-1 Wasserstein metric under the $\ell_1$ norm. The DRO formulation seeks
+\begin{equation}
+\max_{y} \ \inf_{\Prob \in \Ambig(\Prhat_N)} \Expec_{\Prob}[h(y, \xi)].
+\label{eq:DRO}
+\end{equation}
+For a $F_1$-maximisation problem, we ask for the distribution in the ambiguity set that produces the \emph{worst} (lowest) expected accessibility, and we maximise $y$ against that adversary.
+
+The strong-duality reformulation of \citet{mohajerinesfahaniDatadrivenDistributionallyRobust2018} shows that for LP-expressible inner problems with $\ell_p$-Wasserstein metric on bounded support $\Xi$,
+\begin{equation}
+\inf_{\Prob \in \Ambig(\Prhat_N)} \Expec_{\Prob}[h(y, \xi)] = \sup_{\lambda \ge 0} \Big\{ -\lambda \theta + \frac{1}{N} \sum_{n=1}^N \inf_{\xi_n \in \Xi} \big[ h(y, \xi_n) + \lambda \| \xi_n - \hat\xi_n \|_1 \big] \Big\}.
+\label{eq:duality}
+\end{equation}
+Combining (\ref{eq:duality}) with LP duality of the inner Stage-2 problem and linearising the $\ell_1$ norm, one obtains a single extensive-form MILP with per-scenario Stage-2 variables $(u_n)_{n=1}^N$, a scalar dual multiplier $\lambda$, and scenario-cost epigraph variables $w_n$. The resulting formulation is:
+\begin{align}
+\max_{y,\lambda,w,u_1,\ldots,u_N} &\ -\lambda \theta + \frac{1}{N} \sum_{n=1}^N w_n \label{eq:extensive-form} \\
+\text{s.t.} \quad & w_n \le F_1(y, u_n, \hat\xi_n), \quad \forall n = 1,\ldots,N, \nonumber \\
+& (\text{C1})\text{--}(\text{C6}) \text{ at } \hat\xi_n, \quad \forall n, \nonumber \\
+& F_2(u_n) \ge \varepsilon_2, \ F_3(y) \le \varepsilon_3, \quad \forall n, \nonumber \\
+& y \in \{0,1\}^{|\mathcal{J}|+|\mathcal{K}|}, \ \lambda \ge 0. \nonumber
+\end{align}
+This is an MILP with binary first-stage variables and $N$ scenario-indexed copies of the continuous second-stage variables, of size $\mathcal{O}(N \cdot |\text{Stage-2 vars}|)$---the \emph{same size order} as the extensive-form scenario stochastic programme.
+
+Three design choices shape this reformulation. The first concerns the norm: the $\ell_1$ norm preserves pure MILP structure, whereas alternatives such as $\ell_2$ would force second-order cone constraints. We adopt $\ell_1$ throughout. The second concerns the support: $\Xi$ is a bounded hyperrectangle (box) centred on the empirical mean, so that the inner $\inf_{\xi_n \in \Xi}$ in (\ref{eq:duality}) attains at a vertex of $\Xi$, allowing the reformulation to be finite. The third concerns the ambiguity structure: the set (\ref{eq:ball}) is built over the \emph{joint} $(d, t_g, t_a)$ distribution, not a product of marginals. This preserves empirical correlations between demand surges and degraded travel conditions---observed in coordinated operations and essential to worst-case robustness---whereas a product-of-marginals ambiguity set is strictly smaller and produces less-robust solutions.
+
+The limiting behaviour of this reformulation is instructive. At $\theta = 0$, the ambiguity set collapses to $\Prhat_N$ and (\ref{eq:DRO}) reduces to the scenario stochastic programme (SP) on the empirical samples. As $\theta \to \infty$, the ambiguity set grows to all distributions on $\Xi$ and (\ref{eq:DRO}) approaches the absolute worst-case robust solution. The Wasserstein radius $\theta$ therefore \emph{interpolates continuously} between SP ($\theta = 0$) and robust optimisation ($\theta = \infty$), with intermediate values providing tuneable robustness.
+
+
+% =============================================================
+% SECTION 4: SOLUTION METHODOLOGY
+% =============================================================
+\section{Solution Methodology}
+\label{sec:method}
+
+\subsection{Decomposition Structure}
+\label{sec:decomp}
+
+The DRO-extensive-form MILP (\ref{eq:extensive-form}) has $\mathcal{O}(N \cdot |\text{Stage-2 vars}|)$ variables; direct solution by a commercial solver is feasible only for small $N$ and small instances. We now exploit the structure of the problem to derive a nested Benders decomposition.
+
+The key structural observation is that, once Stage-1 $y$ is fixed, the Stage-2 problem decomposes \emph{by network}. Ground flow---demand-to-CCP, CCP-to-LZ, CCP-to-MTF---depends only on $G_g$ and the open CCPs/LZs. Air flow---LZ-to-MTF---depends only on $G_a$ and the open LZs/MTFs. The two subproblems are linked \emph{only} through the LZ throughput vector $\phi = (\phi_k)_{k \in \mathcal{K}}$ of dimension $|\mathcal{K}|$: all other interaction between the networks is mediated by $\phi$.
+
+This decomposability motivates the nested Benders structure illustrated in Figure~\ref{fig:benders}. The master problem decides $y$ and an epigraph variable $\theta^{\mathrm{rec}}$ approximating the Stage-2 recourse value. Given a master solution $\hat y$, the Stage-2 problem splits into a \emph{ground subproblem} (an LP on ground-flow variables, capacity-constrained by the fixed $\hat y$) and an \emph{air subproblem} (an LP on air-arc flow variables, corridor-capacity-constrained, with RHS determined by the $\phi$ vector delivered by the ground subproblem). Cuts generated from both subproblems are returned to the master, which re-optimises. The term ``nested'' in the name refers to the two-level split \emph{within} Stage~2, not to recursive Benders.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.8\linewidth]{figure4.pdf}
+  \caption{Nested Benders decomposition: master $\to$ ground subproblem $\to$ air subproblem $\to$ cuts.}
+  \label{fig:benders}
+\end{figure}
+
+The advantage over a monolithic Benders decomposition is quantifiable. A standard (single-subproblem) Benders approach to (\ref{eq:extensive-form}) would use one subproblem per scenario with $|E_g| + |E_a|$ flow variables. The nested version splits each scenario's subproblem into two smaller LPs of sizes $|E_g|$ and $|E_a|$, each solvable independently once $\phi$ is known. In the DRO setting with $N$ scenarios, this means $2N$ small LPs per master iteration rather than $N$ large LPs. The ground subproblems at different scenarios can be solved in parallel; so can the air subproblems. The parallel speed-up on top of the reduced size is the main computational driver of the nested approach.
+
+\subsection{Subproblem Formulation and Dual Analysis}
+\label{sec:subproblems}
+
+Fix master solution $\hat y$. We now formulate both subproblems and derive their duals, which will be used in Section~\ref{sec:cuts} to generate Benders cuts.
+
+The ground subproblem, for a given scenario $\hat\xi_n$, assigns demand to open CCPs and routes ground flow from demand to CCPs/LZs and from CCPs to MTFs/LZs. Its variables are $z^G, z^I$ (ground and intermodal mode fractions), $q^G, q^I$ (ground path flows), and $\phi^{\mathrm{ground}}_k$ (outgoing-to-air). Its constraints are the ground-leg Golden Hour, mode-assignment closure (C2), ground-side facility linkage (C3-CCP), and CCP capacity (C4-CCP). Its objective is the ground contribution to $F_1$---the SA gained by mode G plus the ground leg of mode I. Denote this LP as $\mathrm{GS}(\hat y, \hat\xi_n)$ and its optimal value as $\hat h_n^G(\hat y)$.
+
+The air subproblem takes $\phi_n = (\phi_k)$ as RHS and routes air flow from open LZs through $G_a$ to MTFs. Its variables are $z^A, q^A, f_a$; its constraints are the air-leg Golden Hour, LZ linkage (C3-LZ), LZ/MTF capacity (C4), air corridor capacity (C5), and transshipment coupling (C6) with $\phi_n$ on the RHS. Its objective is the air contribution to $F_1$---the SA gained by the air leg of modes A and I. Denote this LP as $\mathrm{AS}(\hat y, \hat\xi_n, \phi_n)$ and its optimal value as $\hat h_n^A(\hat y, \phi_n)$.
+
+We next derive the dual LPs for both subproblems. The constraints of both subproblems are linear in $(y, \phi)$ on the RHS, so the dual objectives are linear in $(y, \phi)$ and every dual solution yields a valid inequality (a Benders cut) on the primal of the opposite side.
+
+Three dual variables have operational interpretation. The dual $\mu_i$ of the Golden Hour constraint (C1) at DN $i$ is the marginal value of one additional minute of $\Tmax$: increasing $\Tmax$ would allow slower paths into the catalog, and $\mu_i$ is the shadow price of this relaxation. The dual $\rho_e$ of the air corridor capacity constraint (C5) on arc $e$ is the \emph{shadow price of airspace congestion}: $\rho_e > 0$ only when corridor $e$ is saturated, and $\rho_e$ measures the marginal value of expanding $u_a(e)$ by one unit. The dual $\pi_k$ of the transshipment coupling constraint (C6) at LZ $k$ is the \emph{interface price} between the ground and air subproblems: $\pi_k$ is the rate at which the ground side's delivery of one additional unit of inflow to LZ $k$ translates into air-side objective value. Because (C6) is an equality, $\pi_k$ can be signed; its sign reflects whether air-side capacity at LZ $k$ is binding.
+
+The interface prices $\pi_k$ are the thread that stitches the ground and air subproblems together in the cut generation of Section~\ref{sec:cuts}. When the air subproblem is solved, its dual returns $\pi_k$, which feeds back into an optimality cut that corrects the ground subproblem's view of its LZ-outflow decisions. When the air subproblem is \emph{infeasible}---corridor capacity cannot absorb $\phi_n$---a dual extreme ray instead gives a feasibility cut that forces the master to reconfigure its CCP/LZ decisions. Section~\ref{sec:cuts} develops both cases explicitly.
+
+\subsection{Benders Cuts and the Synergy Mechanism}
+\label{sec:cuts}
+
+We now derive the four types of Benders cuts used by the algorithm and state the central theoretical result of the paper: the air-side feasibility cut is the mathematical formalisation of the synergy mechanism.
+
+Consider first the ground optimality cut. Let $\hat h_n^G$ be the ground-subproblem optimal value at $(\hat y, \hat\xi_n)$ and let $(\mu^G, \nu^G, \pi^G)$ be the corresponding duals of (C1)-ground, (C3)-CCP, and (C4)-CCP. Then the valid inequality
+\begin{equation}
+\theta_n^G \le \hat h_n^G + \sum_{j \in \mathcal{J}} \nu^G_j \, (y_j^{\CCP} - \hat y_j^{\CCP}) + \sum_{k \in \mathcal{K}} \nu^{G,\LZ}_k (y_k^{\LZ} - \hat y_k^{\LZ})
+\label{eq:opt-ground}
+\end{equation}
+bounds the recourse-cost surface from above, where $\theta_n^G$ is the ground part of the recourse epigraph variable for scenario $n$.
+
+The air optimality cut follows analogously, using the duals of (C3)-LZ, (C4)-LZ/MTF, (C5), and (C6):
+\begin{equation}
+\theta_n^A \le \hat h_n^A + \sum_{k} \nu^{A,\LZ}_k (y_k^{\LZ} - \hat y_k^{\LZ}) + \sum_{e \in E_a} \rho_e (u_a(e) - \hat u_a(e)) + \sum_{k} \pi_k \, (\phi_k - \hat\phi_k).
+\label{eq:opt-air}
+\end{equation}
+The last term couples the air cut back to the ground primal through the interface price $\pi_k$: a tighter ground-side $\phi$ changes the air-side objective at rate $\pi_k$, and this sensitivity is encoded in the master.
+
+When $\mathrm{GS}(\hat y, \hat\xi_n)$ is infeasible---open CCPs cannot cover the assigned demand within Golden Hour---an extreme ray of the ground dual yields the feasibility cut
+\begin{equation}
+\sum_{j} \bar\nu^G_j \, y_j^{\CCP} + \sum_{k} \bar\nu^{G,\LZ}_k \, y_k^{\LZ} \ge \bar b^G,
+\label{eq:feas-ground}
+\end{equation}
+which forces the master to either open additional CCPs or reassign demand to modes A or I by opening LZs. This cut is the classical Benders feasibility cut and is analogous to those in single-network Benders location models \citep{decamargoBendersDecompositionUncapacitated2008a}.
+
+The air feasibility cut is the mechanism that makes this decomposition distinctly intermodal. When $\mathrm{AS}(\hat y, \hat\xi_n, \phi_n)$ is infeasible---air corridor capacity cannot absorb the $\phi_n$ delivered by the ground side---an extreme ray of the air dual yields
+\begin{equation}
+\sum_{k} \bar\nu^{A,\LZ}_k \, y_k^{\LZ} + \sum_{e \in E_a} \bar\rho_e \, u_a(e) + \sum_{k} \bar\pi_k \, \phi_k(\hat y) \ge \bar b^A.
+\label{eq:feas-air}
+\end{equation}
+The last term makes this cut structurally different from any single-network feasibility cut: $\phi_k(\hat y)$ is the LZ throughput that the \emph{ground side} would deliver under the current master $\hat y$. The cut therefore translates an air-network infeasibility into a constraint on the \emph{joint} $(y^{\CCP}, y^{\LZ})$ decisions.
+
+Operationally, the air feasibility cut forces the master to do one of three things: \emph{(a)} open alternative LZs near less-congested corridors, which redirects $\phi$ away from the saturated arcs; \emph{(b)} shift demand to ground mode by opening more CCPs near MTFs, which decreases $\phi$ directly by reducing the intermodal share; or \emph{(c)} reduce intermodal assignment by closing bottleneck LZs, which also decreases $\phi$. The master cannot ``see'' corridor saturation directly---corridor variables are in the air subproblem---but the feasibility cut transfers this information back in the form of a joint-decision inequality.
+
+\begin{remark}[Synergy mechanism]
+The air-side feasibility cut (\ref{eq:feas-air}) is the mathematical formalisation of the intermodal synergy mechanism. It enables the algorithm to achieve coordinated decisions across the two networks \emph{without} solving them jointly: air-network congestion information is transferred to the master as a cut, and the master adjusts ground-side facility decisions in response. Existing single-network Benders decompositions cannot produce cuts of form (\ref{eq:feas-air}) because they do not distinguish ground and air subproblems.
+\end{remark}
+
+\subsection{Acceleration Strategies}
+\label{sec:accel}
+
+Standard Benders iteration counts can be large. We implement four acceleration strategies tailored to the dual-network structure, labelled (A1)--(A4).
+
+(A1) \emph{Pareto-optimal cuts.} Many Benders optimality cuts are dominated---they lie in the interior of the dual face defining the recourse lower bound. \citet{magnantiAcceleratingBendersDecomposition1981} propose the Magnanti--Wong procedure: choose, among all duals at the optimal subproblem value, the one maximising the cut at a \emph{core point} $y^0$ in the relative interior of the master feasible set. The dual-face-LP is inexpensive. We apply Pareto selection separately to the ground and air dual faces. The air-side Pareto cut is especially valuable because multiple air duals are common whenever (C5) is near-binding---selecting the Pareto-dominant cut sharpens convergence precisely where the coupling is active.
+
+(A2) \emph{Warm-starting the LP subproblems.} Consecutive master solutions typically differ by one or two facility changes, so the dual basis of the previous iteration is near-optimal for the next. We seed the LP solver with the previous basis and rely on the simplex method's efficient re-optimisation. On our instances this reduces LP solve time by roughly a factor of three per iteration.
+
+(A3) \emph{Structure-specific valid inequalities.} Two classes of master-side cuts are added \emph{a priori}:
+\begin{enumerate}
+\item[\emph{(i)}] \emph{Covering inequalities.} For each DN $i$, at least one CCP must be Golden-Hour-reachable on $G_g$, or at least one LZ must be Golden-Hour-reachable via a ground-then-air path to some MTF. Otherwise, no feasible mode assignment exists for $i$. This gives a valid inequality of the form $\sum_{j \in \mathcal{J}_i^{\mathrm{reach}}} y_j^{\CCP} + \sum_{k \in \mathcal{K}_i^{\mathrm{reach}}} y_k^{\LZ} \ge 1$, where $\mathcal{J}_i^{\mathrm{reach}}, \mathcal{K}_i^{\mathrm{reach}}$ are the pre-computed reachable facility sets.
+\item[\emph{(ii)}] \emph{LZ-consistency cuts.} If $y_k^{\LZ} = 0$, then $\phi_k = 0$ and every $q$-variable routing through $k$ must be zero. In the extensive form, this forbids combinations of $(y^{\CCP}, z^\omega)$ that a generic solver would discover only by branching. We add these cuts directly, e.g.\ $\sum_{i,j,m,p} q^I_{i,j,k,m,p} + \sum_{i,m,p} q^A_{i,k,m,p} \le M \, y_k^{\LZ}$ with a tight big-M derived from capacity bounds.
+\end{enumerate}
+The covering inequalities (i) are standard in location models; the LZ-consistency cuts (ii) are specific to the dual-network coupling and cannot be derived from single-network formulations.
+
+(A4) \emph{Scenario bundling for DRO.} The extensive form (\ref{eq:extensive-form}) has $N$ scenario-indexed copies of Stage 2. We cluster the $N$ empirical scenarios into $\lceil N / b \rceil$ bundles of size $b$ by $\ell_1$ similarity using $k$-medoids. Initial Benders iterations operate on bundle representatives, building the cut pool quickly; later iterations refine using the full scenario set. In practice this cuts early-iteration cost by up to a factor of $b$ without loss of optimality, because cuts generated at representatives are still valid at non-representatives.
+
+\subsection{Convergence and Complexity}
+\label{sec:convergence}
+
+Under \citet{mohajerinesfahaniDatadrivenDistributionallyRobust2018} strong duality for Wasserstein DRO and the standard Benders termination criterion $\mathrm{UB} - \mathrm{LB} \le \varepsilon$, Algorithm~\ref{alg:nested-benders} converges to an $\varepsilon$-optimal solution of the DRO-reformulated MILP in finitely many iterations. The argument is standard \citep{floudasGeneralizedBendersDecomposition2025}: finitely many distinct dual extreme points/rays exist, each contributing at most one cut, so the master's cut pool stabilises after finitely many iterations; combined with the monotone bound sequence $\{\mathrm{LB}\}$ and monotone $\{\mathrm{UB}\}$, this yields finite convergence.
+
+The per-iteration complexity is as follows. The master problem is an MILP with $|\mathcal{J}| + |\mathcal{K}|$ binary variables plus the cut pool (solved by branch-and-cut). Each ground subproblem is an LP with $\mathcal{O}(|\mathcal{I}||\mathcal{J}||\mathcal{M}| + |\mathcal{I}||\mathcal{K}||\mathcal{M}|)$ variables (path-flow catalogs) and $\mathcal{O}(|\mathcal{I}| + |\mathcal{J}| + |\mathcal{K}|)$ constraints. Each air subproblem is an LP with $\mathcal{O}(|E_a|)$ variables and $\mathcal{O}(|\mathcal{K}| + |E_a|)$ constraints.
+
+The size advantage of the nested decomposition over a monolithic alternative is also explicit: a monolithic Benders subproblem would have $\mathcal{O}(|E_g| + |E_a|)$ flow variables, whereas the nested version has two subproblems of sizes $\mathcal{O}(|E_g|)$ and $\mathcal{O}(|E_a|)$. With independent LP solves, this yields up to a $2\times$ parallel speedup in addition to superior warm-start locality (changes to a CCP affect only the ground LP; changes to an LZ affect both but the propagation is local).
+
+\begin{algorithm}[t]
+\caption{Nested Benders decomposition for DRO air--ground MEDEVAC location}
+\label{alg:nested-benders}
+\begin{algorithmic}[1]
+\STATE Initialise cut pool $\Gamma = \emptyset$; $\mathrm{UB} \gets +\infty$; $\mathrm{LB} \gets -\infty$; iteration $t \gets 0$
+\STATE Add structure-specific valid inequalities (A3) to $\Gamma$
+\WHILE{$\mathrm{UB} - \mathrm{LB} > \varepsilon$}
+  \STATE Solve master MILP with cut pool $\Gamma$; obtain $\hat y_t, \hat\theta^{\mathrm{rec}}_t$
+  \STATE $\mathrm{UB} \gets \min(\mathrm{UB}, \text{master objective at } \hat y_t)$
+  \FORALL{scenarios $n = 1, \ldots, N$ \textbf{(potentially parallel)}}
+    \STATE Solve ground subproblem $\mathrm{GS}(\hat y_t, \hat\xi_n)$; obtain $\hat h_n^G, \phi_n$
+    \STATE Solve air subproblem $\mathrm{AS}(\hat y_t, \hat\xi_n, \phi_n)$; obtain $\hat h_n^A$ or detect infeasibility
+    \IF{$\mathrm{GS}$ infeasible}
+      \STATE Add ground feasibility cut (\ref{eq:feas-ground}) to $\Gamma$
+    \ELSIF{$\mathrm{AS}$ infeasible}
+      \STATE Add air feasibility cut (\ref{eq:feas-air}) to $\Gamma$ \COMMENT{synergy mechanism}
+    \ELSE
+      \STATE Apply Pareto selection (A1); add ground optimality cut (\ref{eq:opt-ground}) and air optimality cut (\ref{eq:opt-air}) to $\Gamma$
+    \ENDIF
+  \ENDFOR
+  \STATE Compute incumbent recourse value $\hat h(\hat y_t) = \frac{1}{N}\sum_n (\hat h_n^G + \hat h_n^A)$; $\mathrm{LB} \gets \max(\mathrm{LB}, \hat h(\hat y_t))$
+  \STATE Warm-start LP bases (A2); apply scenario bundling refinement (A4) if active
+  \STATE $t \gets t + 1$
+\ENDWHILE
+\STATE \textbf{return} $(y^*, u^*)$
+\end{algorithmic}
+\end{algorithm}
+
+
+% =============================================================
+% SECTION 5: COMPUTATIONAL STUDY
+% =============================================================
+\section{Computational Study}
+\label{sec:computation}
+
+\subsection{Test Instances and Experimental Setup}
+\label{sec:setup}
+
+The computational study uses synthetic coupled air--ground instances generated at three ground-network sizes, $|V_g| \in \{40,60,80\}$, with the medium instance ($|V_g|=60$) used for the benchmark, sensitivity, and out-of-sample analyses. Ground networks are random planar graphs; air networks are sparser geometric graphs embedded over the same region. Demand nodes, candidate CCPs, candidate LZs, and MTFs are sampled from the generated node sets, with the numbers scaled to the instance size. We use $\Tmax = 60\,\mathrm{min}$ and precompute two shortest paths for each relevant origin--destination pair. The quick-run experiment profile uses 12 empirical scenarios and a 16-second solver time limit per solve.
+
+For the out-of-sample experiment we vary the Wasserstein radius over the eight values listed in Table~\ref{tab:params}. The figures and tables in this section therefore report reproducible representative runs rather than large-sample Monte Carlo averages.
+
+Following the reductions of Section~\ref{sec:reduction}, we compare four formulations. \emph{B1 (ground-only)} uses Reduction R1 of Proposition~\ref{prop:R1}---the air network is removed. \emph{B2 (air-only)} is a symmetric reduction in which the ground network beyond demand-to-LZ access is removed, isolating air-mode covering ability. \emph{B3 (Euclidean-air intermodal)} uses Reduction R2 of Proposition~\ref{prop:R2}, with $u_a(e) = \infty$, so the air network is treated as a free Euclidean resource; this mimics prior-literature assumptions. \emph{B4 (proposed)} is the full formulation of Sections~\ref{sec:milp}--\ref{sec:dro}. All four benchmarks are built from the same code base by toggling constraint switches, which guarantees apples-to-apples comparison.
+
+All random seeds are fixed. The reported outputs are generated by the same code path used to export the paper figures and tables.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.9\linewidth]{Figure5.png}
+  \caption{Representative medium instance used to illustrate the synthetic test bed. The map shows ground-network edges, air corridors, demand nodes, candidate CCPs, candidate LZs, and MTFs.}
+  \label{fig:example-instance}
+\end{figure}
+
+\begin{table}[width=.95\linewidth,pos=h]
+\centering
+\caption{Experimental parameter settings.}
+\label{tab:params}
+\small
+\begin{tabular}{p{4cm}l}
+\toprule
+Parameter & Value / range \\
+\midrule
+Ground-network size $|V_g|$       & 40, 60, 80 \\
+Analysis instance size            & 60 \\
+Shortest paths per OD pair        & 2 \\
+Golden Hour $\Tmax$               & 60 min \\
+Scenario count                    & 12 \\
+Solver time limit                 & 16 s \\
+Wasserstein radius $\theta$       & 0.01, 0.02, 0.03, 0.05, 0.08, 0.12, 0.16, 0.20 \\
+Complexity profile                & High \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Algorithmic Performance}
+\label{sec:perf}
+
+We compare three solution strategies on the generated size sweep: \emph{(i)} direct MILP, \emph{(ii)} standard (non-nested) Benders with a single combined subproblem, and \emph{(iii)} the proposed nested Benders split. Table~\ref{tab:compperf} reports objective value, wall-clock time, Benders iterations, and optimality gap. Figure~\ref{fig:scalability} visualises the wall-clock scaling over $|V_g| \in \{40,60,80\}$.
+
+\begin{table*}[width=.95\linewidth,pos=h]
+\centering
+\caption{Computational performance summary for the generated size sweep. Times are seconds; ``Iter'' is the number of Benders iterations, with zero for direct MILP.}
+\label{tab:compperf}
+\small
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+                                    & \multicolumn{3}{c}{$|V_g|=40$} & \multicolumn{3}{c}{$|V_g|=60$} & \multicolumn{3}{c}{$|V_g|=80$} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7} \cmidrule(lr){8-10}
+Method                              & Obj. & Time & Iter & Obj. & Time & Iter & Obj. & Time & Iter \\
+\midrule
+Direct MILP                         & 62.47 & 0.12 & 0 & 76.57 & 0.46 & 0 & 100.53 & 1.80 & 0 \\
+Standard Benders                    & 62.40 & 0.93 & 3 & 65.01 & 3.50 & 3 & 99.29 & 14.55 & 3 \\
+Nested Benders                      & 62.47 & 2.18 & 4 & 76.57 & 3.52 & 2 & 100.53 & 13.98 & 2 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.95\linewidth]{Figure6.png}
+  \caption{Wall-clock time over the generated size sweep. The figure compares direct MILP, standard Benders, and nested Benders for $|V_g|=40,60,80$.}
+  \label{fig:scalability}
+\end{figure}
+
+Three findings emerge. First, all reported runs terminate with zero recorded optimality gap. Second, direct MILP is fastest on this moderate-size quick-run sweep, while both decomposition methods become more expensive as the network grows. Third, nested Benders matches the direct-MILP objective at all three sizes, whereas standard Benders shows objective degradation on the medium and large instances; this supports the correctness and value of the nested split even when its wall-clock advantage is not yet visible at these sizes.
+
+\subsection{Value of the Intermodal Coupling}
+\label{sec:bench}
+
+We now assess whether modelling the intermodal coupling changes the facility-location decisions in managerially meaningful ways. We compare B1--B4 on the representative medium instance ($|V_g|=60$) and report: number of CCPs / LZs opened, mode split (fraction of demand served by G / A / I), average evacuation time, Golden Hour compliance, SA score, equity ($\min_i \SA_i$), and total cost. Table~\ref{tab:bench} reports the same representative run visualised in Figures~\ref{fig:locations} and \ref{fig:perf-bars}.
+
+\begin{table*}[width=.95\linewidth,pos=h]
+\centering
+\caption{Benchmark comparison on the representative medium instance ($|V_g|=60$).}
+\label{tab:bench}
+\small
+\begin{tabular}{lccccccccc}
+\toprule
+Benchmark                     & CCPs & LZs & G (\%) & A (\%) & I (\%) & Avg time & GH (\%) & SA & Cost \\
+\midrule
+B1 (ground-only)              & 5 & 0 & 100.0 & 0.0  & 0.0 & 33.3 & 100.0 & 46.4 & 344 \\
+B2 (air-only)                 & 0 & 4 & 0.0   & 100.0 & 0.0 & 23.4 & 100.0 & 73.5 & 665 \\
+B3 (Euclid.-air intermodal)   & 5 & 4 & 5.3   & 94.7 & 0.0 & 23.6 & 100.0 & 73.0 & 1009 \\
+B4 (proposed)                 & 5 & 4 & 5.3   & 94.7 & 0.0 & \textbf{22.7} & 100.0 & \textbf{76.6} & 1009 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.95\linewidth]{Figure7.png}
+  \caption{Facility locations across benchmarks on the same representative medium instance. Panels B1, B2, B3, and B4 show the optimal configurations under the ground-only, air-only, Euclidean-air, and proposed formulations.}
+  \label{fig:locations}
+\end{figure}
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.95\linewidth]{Figure8.png}
+  \caption{Representative benchmark performance across B1--B4. The four panels report service accessibility, average evacuation time, facility/corridor cost, and demand mode split on separate scales. B4 attains the highest SA and shortest average evacuation time, with the same cost level as B3 in this run.}
+  \label{fig:perf-bars}
+\end{figure}
+
+Four findings substantiate the value of the coupled formulation. First, (F1), B4 achieves the highest service-accessibility value and the lowest average evacuation time in Figure~\ref{fig:perf-bars}, indicating that modelling air-corridor structure improves routing efficiency in this representative instance. Second, (F2), B3 and B4 incur the same infrastructure cost, yet B4 improves accessibility and travel time, which shows that corridor-aware location and assignment matter beyond raw facility spending. Third, (F3), the mode-split panel shows that B2--B4 are air-dominant with a small ground share in the intermodal cases, consistent with the tested parameter regime. Fourth, (F4), relative to B1, the proposed formulation trades higher facility/corridor cost for substantially higher accessibility and shorter evacuation time.
+
+\subsection{Sensitivity and Out-of-Sample Robustness}
+\label{sec:sens}
+
+\paragraph{(A) Sensitivity analysis.} Three parameters are varied on the representative medium instance: the Golden Hour threshold $\Tmax$, air-corridor capacity scale, and facility budget. Figure~\ref{fig:sens-capacity} aggregates the air-capacity sweep, while Table~\ref{tab:sens} reports representative rows from the sensitivity grid.
+
+The air-capacity sweep shows the clearest pattern: low air capacity shifts demand toward ground service, while higher capacity permits a larger air share. In the representative rows of Table~\ref{tab:sens}, increasing the air-capacity scale from 0.05 to 0.35 raises the air-mode share from 10.8\% to 45.0\% under the same budget. The budget sweep shows a complementary effect: at fixed $\Tmax=60$ and air-capacity scale 0.20, the design moves from all-ground service under the tight budget to all-air service under the loose budget. Golden Hour compliance remains saturated in these runs, so the sensitivity is expressed mainly through facility openings and mode split rather than GH degradation.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.8\linewidth]{Figure9.png}
+  \caption{Mode-split and facility-opening sensitivity to air-corridor capacity. Tight air capacity shifts demand toward ground service; larger capacity permits a higher air share.}
+  \label{fig:sens-capacity}
+\end{figure}
+
+\begin{table}[width=.95\linewidth,pos=h]
+\centering
+\caption{Representative sensitivity rows on the medium instance. Mode splits are percentages and GH is Golden Hour compliance.}
+\label{tab:sens}
+\small
+\begin{tabular}{lcccccc}
+\toprule
+Parameter setting    & CCPs   & LZs   & G    & A    & I    & GH \%  \\
+\midrule
+$\Tmax=45$, $u_a=0.20$, $\varepsilon_3=360$ & 2 & 1 & 56.7 & 43.3 & 0.0 & 100.0 \\
+$\Tmax=60$, $u_a=0.20$, $\varepsilon_3=360$ & 2 & 1 & 56.7 & 43.3 & 0.0 & 100.0 \\
+$\Tmax=75$, $u_a=0.20$, $\varepsilon_3=360$ & 2 & 1 & 56.7 & 43.3 & 0.0 & 100.0 \\
+\midrule
+$u_a=0.05$, $\Tmax=60$, $\varepsilon_3=360$ & 2 & 1 & 89.2 & 10.8 & 0.0 & 100.0 \\
+$u_a=0.20$, $\Tmax=60$, $\varepsilon_3=360$ & 2 & 1 & 56.7 & 43.3 & 0.0 & 100.0 \\
+$u_a=0.35$, $\Tmax=60$, $\varepsilon_3=360$ & 2 & 1 & 55.0 & 45.0 & 0.0 & 100.0 \\
+\midrule
+$\varepsilon_3=220$, $\Tmax=60$, $u_a=0.20$ & 3 & 0 & 100.0 & 0.0 & 0.0 & 100.0 \\
+$\varepsilon_3=360$, $\Tmax=60$, $u_a=0.20$ & 2 & 1 & 56.7 & 43.3 & 0.0 & 100.0 \\
+$\varepsilon_3=520$, $\Tmax=60$, $u_a=0.20$ & 0 & 3 & 0.0 & 100.0 & 0.0 & 100.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{(B) Out-of-sample robustness of the DRO solution.} We validate the DRO contribution on held-out scenarios drawn from a perturbed distribution. Three methods are compared: deterministic optimisation, stochastic programming (SP), and DRO with $\theta \in \{0.01,0.02,0.03,0.05,0.08,0.12,0.16,0.20\}$. For each method we compute average SA, 5th-percentile (worst-case) SA, average GH compliance, and 5th-percentile GH compliance. Figure~\ref{fig:oos} and Table~\ref{tab:oos} report the results.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.85\linewidth]{Figure10.png}
+  \caption{Out-of-sample worst-case SA (5th percentile) vs.\ Wasserstein radius $\theta$. The SP and deterministic baselines are constant because they do not use $\theta$; the DRO curve improves as $\theta$ increases and then begins to plateau.}
+  \label{fig:oos}
+\end{figure}
+
+\begin{table}[width=.95\linewidth,pos=h]
+\centering
+\caption{Out-of-sample comparison on perturbed held-out scenarios.}
+\label{tab:oos}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Method & Avg SA & 5\% SA & Avg GH \% & 5\% GH \% \\
+\midrule
+Deterministic          & 70.37 & 54.69 & 100.0 & 100.0 \\
+SP ($\theta = 0$)      & 70.37 & 54.69 & 100.0 & 100.0 \\
+DRO ($\theta = 0.01$) & 70.37 & 54.69 & 100.0 & 100.0 \\
+DRO ($\theta = 0.02$) & 71.29 & 54.61 & 100.0 & 100.0 \\
+DRO ($\theta = 0.03$) & 71.15 & 54.59 & 100.0 & 100.0 \\
+DRO ($\theta = 0.05$) & 75.92 & 57.16 & 100.0 & 100.0 \\
+DRO ($\theta = 0.08$) & 77.28 & 58.15 & 100.0 & 100.0 \\
+DRO ($\theta = 0.12$) & 81.13 & 61.54 & 100.0 & 100.0 \\
+DRO ($\theta = 0.16$) & 81.50 & 61.67 & 100.0 & 100.0 \\
+DRO ($\theta = 0.20$) & 81.57 & 61.60 & 100.0 & 100.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three findings substantiate the DRO contribution. \emph{First}, under the perturbed test set, GH metrics remain saturated at 100\% across methods, so discrimination comes mainly from SA-level metrics. \emph{Second}, deterministic, SP, and small-radius DRO coincide at the left of Figure~\ref{fig:oos}, while larger radii improve both average and worst-case SA. \emph{Third}, performance gains flatten for larger $\theta$, indicating a practical tuning range where robustness benefits begin to plateau.
+
+
+% =============================================================
+% SECTION 6: CONCLUSIONS
+% =============================================================
+\section{Conclusions}
+\label{sec:conclusion}
+
+We have developed a distributionally robust location-allocation method for air--ground intermodal medical evacuation with three methodological contributions.
+
+The first, (C1), is a tri-objective MILP formulation for the intermodal MEDEVAC location-allocation problem on coupled networks, with two structurally novel constraints---air corridor capacity and transshipment coupling---that together create endogenous feedback between the networks. Section~\ref{sec:reduction} shows formally that removing either constraint collapses the model to a classical single-network form, so the conjunction is the minimal novelty-bearing component.
+
+The second, (C2), is a two-stage Wasserstein DRO reformulation that jointly captures demand and dual travel-time uncertainty. The type-1 Wasserstein metric with $\ell_1$ norm on bounded support yields an extensive-form MILP of the same size order as the scenario stochastic-programming extensive form, while providing distributional-robustness certificates.
+
+The third, (C3), is a nested Benders decomposition that exploits the dual-network structure by splitting Stage~2 into a ground LP and an air LP, linked only through transshipment interface prices $\pi_k$. Air-side feasibility cuts formalise the synergy mechanism---the mathematical transfer of air-network congestion information back to ground-side facility decisions. Four structure-aware acceleration strategies, including dual-network-specific valid inequalities, are proposed for this decomposition.
+
+Four empirical findings emerge from the computational study. \emph{(F1)} On the representative medium benchmark, the proposed model attains the highest SA and shortest average evacuation time, while matching the Euclidean-air benchmark's cost. \emph{(F2)} On the $|V_g| \in \{40,60,80\}$ size sweep, nested Benders matches direct-MILP objective values at all tested sizes, while standard Benders can lose objective value. \emph{(F3)} The sensitivity study shows that air-corridor capacity and budget primarily change facility openings and mode split; GH compliance is saturated in the reported grid. \emph{(F4)} In held-out tests, larger Wasserstein radii improve average and worst-case SA before gains plateau, while GH compliance remains saturated.
+
+Several limitations bound the scope of this work. The model is single-period (static), in the sense that facility decisions are made once and not revisable. The air and ground networks are exogenous inputs; the paper does not address how the air corridor network is constructed. Operational-level dispatching, real-time re-routing, and vehicle availability are out of scope.
+
+These limitations point naturally to five directions for future work. First, dynamic or multi-period facility location could revise decisions over time in response to unfolding operational conditions. Second, \emph{endogenous air corridor design}, in which corridor placement is itself a decision rather than an input, is the natural follow-up direction and the focus of ongoing work in a PhD dissertation. Third, integration with operational-level dispatching models would allow strategic facility decisions and tactical dispatching policies to be jointly optimised. Fourth, the methodology transfers directly to civilian air--ground EMS systems, where HEMS bases can be treated as LZs. Fifth, testing on real-world military planning instances, including historical scenarios, would validate external generalisability.
+
+
+% =============================================================
+% Acknowledgements
+% =============================================================
+\section*{Acknowledgements}
+The authors thank [anonymised].
+
+
+% =============================================================
+% Bibliography
+% =============================================================
+\bibliographystyle{cas-model2-names}
+\bibliography{bib}
+
+\end{document}

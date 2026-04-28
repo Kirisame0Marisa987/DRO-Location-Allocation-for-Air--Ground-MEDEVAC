@@ -1,0 +1,12 @@
+\begin{tabular}{ll}
+\hline
+Step & Algorithm pseudo-code (Nested Benders) \\
+\hline
+1 & Initialize master with facility binaries and empty cut pool \\
+2 & Solve master to obtain y\_hat \\
+3 & Fix y\_hat and solve ground/air subproblems \\
+4 & If infeasible, add feasibility cut; else add optimality cut \\
+5 & Update bounds and incumbent \\
+6 & Stop when gap <= epsilon or no new master solution exists \\
+\hline
+\end{tabular}

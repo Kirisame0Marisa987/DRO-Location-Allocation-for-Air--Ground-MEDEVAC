@@ -1,0 +1,46 @@
+
+The Dual-Network medicl evacuation Location-Allocation Problem under Airspace Control Constraints
+
+
+
+Research question:** Where should casualty collection points (CCPs), landing zones (LZs), and medical treatment facilities (MTFs) be located, and how should evacuation demand be allocated across ground and air modes, given a road network, an air route network with airspace control constraints, and the "Golden Hour" requirement?
+
+
+Multi-objective:
+These criteria reflect three key attributes of the EMS system: spatial accessibility (SA), representing the ability of demand sites to obtain EMS; equity, indicating the variation in SA across different demand sites; and cost, representing the costs associated with EMS stations and ambulances.
+including random demand and random travel time.
+3 attributes 2 random
+-- Enhancing emergency medical service location model for spatial accessibility and equity under random demand and travel time
+
+要验证可行性:
+*Methodology:**
+- Formulate a bi-modal facility location-allocation model on a coupled dual network: graph G_ground = (V_g, E_g) for road segments and graph G_air = (V_a, E_a) for air corridors/minimum-risk routes
+
+Airspace control constraints: corridor capacity limits, altitude separation, restricted operating zones modeled as edge deletions or capacity reductions in G_air
+
+Robust optimization to handle uncertainty in casualty demand locations
+
+
+Solution method:** MILP solved via Benders decomposition (road subproblem + air subproblem), with the airspace constraints handled in the air subproblem master cuts.
+但是要如何体现协同？？
+
+Expected contribution:** 创造性的在医疗后送领域融合了已有的航空医疗后送和救护车后送并增加了战场空域管控的约束,使得空中医疗后送并非只是单纯的全可达的0网,创新的提出了2层网络。
+
+Jenkins团队已经有的航空医疗后送选址:Robust, multi-objective optimization for the military medical evacuation location-allocation problem
+
+
+Title
+
+Abstract
+
+Keywords:
+
+1.	Introduction
+
+2.	Literature review
+
+3.	Model formulation & solution methodology
+
+4.	Testing, results, & analysis
+
+5.	5. Conclusions and recommendations

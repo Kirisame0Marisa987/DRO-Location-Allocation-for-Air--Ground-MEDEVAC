@@ -1,0 +1,2 @@
+创新点:纯空中与纯地面模型的不足,现有研究已经聚焦到了空地联运上面（Two-Stage Covering Location Model for Air–Ground Medical Rescue System）,但是没有进行更加深入的研究,空域管控被忽视了,只有加上战场空域管控才能真正在空地联运的做出联运
+由于是latex格式,文章中要带有图表 的交叉引用的

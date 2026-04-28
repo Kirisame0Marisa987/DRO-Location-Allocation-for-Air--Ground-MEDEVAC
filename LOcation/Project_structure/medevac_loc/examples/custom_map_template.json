@@ -1,0 +1,64 @@
+{
+  "seed": 42,
+  "ground": {
+    "nodes": [1, 2, 3, 4, 5, 6, 7, 8],
+    "edges": [
+      {"src": 1, "dst": 4, "travel_time": 8.0},
+      {"src": 1, "dst": 5, "travel_time": 14.0},
+      {"src": 2, "dst": 4, "travel_time": 12.0},
+      {"src": 2, "dst": 5, "travel_time": 9.0},
+      {"src": 3, "dst": 4, "travel_time": 18.0},
+      {"src": 3, "dst": 5, "travel_time": 11.0},
+      {"src": 4, "dst": 6, "travel_time": 6.0},
+      {"src": 4, "dst": 7, "travel_time": 10.0},
+      {"src": 5, "dst": 6, "travel_time": 12.0},
+      {"src": 5, "dst": 7, "travel_time": 7.0},
+      {"src": 1, "dst": 6, "travel_time": 11.0},
+      {"src": 1, "dst": 7, "travel_time": 16.0},
+      {"src": 2, "dst": 6, "travel_time": 14.0},
+      {"src": 2, "dst": 7, "travel_time": 12.0},
+      {"src": 3, "dst": 6, "travel_time": 19.0},
+      {"src": 3, "dst": 7, "travel_time": 14.0},
+      {"src": 4, "dst": 8, "travel_time": 30.0},
+      {"src": 5, "dst": 8, "travel_time": 28.0}
+    ]
+  },
+  "air": {
+    "nodes": [6, 7, 8],
+    "edges": [
+      {"src": 6, "dst": 8, "travel_time": 9.0},
+      {"src": 7, "dst": 8, "travel_time": 7.0}
+    ]
+  },
+  "roles": {
+    "demand": [1, 2, 3],
+    "ccp": [4, 5],
+    "lz": [6, 7],
+    "mtf": [8]
+  },
+  "base_demand": {
+    "1": 20.0,
+    "2": 25.0,
+    "3": 15.0
+  },
+  "capacities": {
+    "ccp": {"4": 100.0, "5": 100.0},
+    "lz": {"6": 80.0, "7": 80.0},
+    "mtf": {"8": 1000.0},
+    "air_corridor": [
+      {"src": 6, "dst": 8, "capacity": 60.0},
+      {"src": 7, "dst": 8, "capacity": 60.0}
+    ]
+  },
+  "costs": {
+    "open_ccp": {"4": 50.0, "5": 50.0},
+    "open_lz": {"6": 200.0, "7": 200.0},
+    "ground_per_unit": 1.0,
+    "air_per_unit": 3.0
+  },
+  "times": {
+    "golden_hour": 60.0,
+    "load_at_ccp": 5.0,
+    "transfer_at_lz": 8.0
+  }
+}

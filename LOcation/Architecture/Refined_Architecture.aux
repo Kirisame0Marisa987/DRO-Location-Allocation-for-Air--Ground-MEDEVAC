@@ -1,0 +1,46 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand*\HyPL@Entry[1]{}
+\HyPL@Entry{0<</S/D>>}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Why a Refinement Is Needed}{1}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Architectural Principles}{1}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{P1 --- The dependency rule: dependencies point inward.}{1}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{P2 --- The pure core.}{1}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{P3 --- Data is immutable and content-addressed.}{2}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{P4 --- The test pyramid is load-bearing.}{2}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}The Refined Architecture}{2}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Layer overview --- ports and adapters}{2}{subsection.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Hexagonal architecture. The domain core (red) is pure and has no I/O. Use cases (teal) coordinate the core. Ports (purple) are interfaces \emph  {owned by} the core; adapters (gray) implement them. Test doubles (green) are alternative adapters used in tests --- the core does not know whether it is talking to Gurobi or a mock.}}{2}{figure.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}The three rings}{2}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Ring 1 --- Domain core (the pure ring).}{2}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Ring 2 --- Use cases (the orchestration ring).}{3}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Ring 3 --- Adapters (the I/O ring).}{3}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Ports --- the testability backbone}{3}{subsection.3.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces The seven ports. Each port is \emph  {owned by the domain} (defined in the core) and \emph  {implemented by adapters}. Every port has at least one production adapter and one test double.}}{3}{table.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Layer-by-Layer Design and Testing}{3}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Layer 1 --- Entities (frozen value types)}{3}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Design.}{3}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Layer 2 --- Domain logic (pure builders and analyzers)}{4}{subsection.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Design.}{4}{subsection.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{DRO reformulation as a separate pure function.}{5}{lstnumber.-2.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Layer 3 --- Algorithmic core (the testability crown jewel)}{5}{subsection.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Pattern A --- Strategy pattern over solver kernels.}{5}{subsection.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Pattern B --- Pure cut generators.}{6}{subsection.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Pattern C --- Pluggable convergence and acceleration policies.}{6}{lstnumber.-4.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Layer 4 --- Use cases (orchestration)}{7}{subsection.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Design.}{7}{subsection.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}Layer 5 --- Adapters (the I/O ring)}{8}{subsection.4.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Design.}{8}{subsection.4.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Cross-Cutting Concerns}{8}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Dependency injection}{8}{subsection.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Configuration}{9}{subsection.5.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Logging as a structured event stream}{9}{subsection.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}Determinism and reproducibility}{9}{subsection.5.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6}The Test Pyramid}{9}{section.6}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces The test pyramid. Many fast tests at the base; few slow tests at the top. Total CI runtime $<$\,10\,minutes (excluding nightly L4). The shape is what makes revision-round changes safe and fast.}}{9}{figure.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{What goes where.}{10}{figure.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}What This Buys You at Revision Time}{10}{section.7}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Architectural payoff. Each common reviewer request maps to a small, contained change.}}{10}{table.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}Concrete Implementation Recommendations}{10}{section.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}Summary --- The Three Properties This Architecture Guarantees}{11}{section.9}\protected@file@percent }
+\gdef \@abspage@last{11}

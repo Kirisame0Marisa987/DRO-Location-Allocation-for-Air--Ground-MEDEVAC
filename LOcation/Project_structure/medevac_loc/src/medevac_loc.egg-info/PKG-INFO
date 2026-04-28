@@ -1,0 +1,149 @@
+Metadata-Version: 2.4
+Name: medevac_loc
+Version: 0.1.0
+Summary: DRO air-ground intermodal MEDEVAC location-allocation -- hexagonal architecture
+License: MIT
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: numpy>=1.24
+Requires-Dist: scipy>=1.11
+Requires-Dist: networkx>=3.0
+Requires-Dist: matplotlib>=3.7
+Provides-Extra: ui
+Requires-Dist: streamlit>=1.30; extra == "ui"
+Provides-Extra: test
+Requires-Dist: pytest>=7.0; extra == "test"
+Requires-Dist: hypothesis>=6.80; extra == "test"
+Provides-Extra: gurobi
+Requires-Dist: gurobipy>=11.0; extra == "gurobi"
+Provides-Extra: cplex
+Requires-Dist: cplex>=22.1; extra == "cplex"
+
+# medevac_loc
+
+A research codebase for **Distributionally Robust Location-Allocation in
+Air-Ground Intermodal Medical Evacuation**, implementing the hexagonal
+architecture described in the architecture spec.
+
+This is **Phase 1 -- the walking skeleton**. Every architectural layer is
+exercised end-to-end by a working pipeline, but several components are
+deliberately stubbed for later phases. See **Status** below.
+
+## Quick start
+
+```bash
+# No installation required -- just numpy, scipy, networkx, matplotlib
+# (all standard scientific Python).
+
+# Run the end-to-end smoke test
+python examples/run_tiny.py
+
+# Generate a self-contained HTML report
+python examples/run_with_report.py
+# -> open out/report.html in any browser
+
+# Run the full test suite (25 tests, ~60 ms)
+python -m unittest discover -s tests -v
+
+# Optional: launch the Streamlit dashboard
+pip install streamlit
+streamlit run frontend/streamlit_app.py
+```
+
+## Project structure
+
+```
+medevac_loc/
+|-- src/medevac_loc/
+|   |-- domain/          # Pure core: entities, model builder, metrics, scenarios
+|   |-- ports/           # Abstract interfaces (LPSolver, RNG, Clock, Store, ...)
+|   |-- adapters/        # Production adapters (scipy solver, numpy RNG, ...)
+|   |-- instance_gen/    # Layer 1: networks, paths, scenarios
+|   |-- usecases/        # Layer 4: SolveInstance, ...
+|   `-- compose.py       # Composition root (production wiring)
+|-- frontend/
+|   |-- html_report.py   # Stdlib-only static report
+|   `-- streamlit_app.py # Interactive dashboard (requires pip install streamlit)
+|-- tests/
+|   |-- doubles.py       # Mock solver, fake clock, capturing logger
+|   |-- test_l0_*        # Unit tests on entities (millisecond)
+|   |-- test_l1_*        # Structural tests on assembled models
+|   |-- test_l2_*        # Solver correctness on tiny instances
+|   `-- test_l3_*        # Use-case wiring with mocks
+|-- examples/
+|   |-- run_tiny.py
+|   `-- run_with_report.py
+|-- pyproject.toml
+`-- README.md
+```
+
+This layout mirrors the **hexagonal architecture** from the design spec:
+
+* **Domain core (`domain/`)** -- pure functions and frozen value types.
+  No I/O, no solver imports, no global state. Trivially unit-testable.
+* **Ports (`ports/`)** -- thin Protocol interfaces that the domain depends on.
+  Only place where the core "knows" about external capabilities.
+* **Adapters (`adapters/`)** -- concrete implementations of ports. Gurobi
+  could be added here as a sibling of `scipy_solver.py` with no other change.
+* **Use cases (`usecases/`)** -- orchestration. Each use case takes its
+  dependencies via the constructor (DI); production vs test wiring differs
+  only in *which* concrete adapters/doubles are passed.
+* **Composition root (`compose.py`)** -- the one place that knows about both
+  use cases and concrete adapters.
+
+## What works in Phase 1
+
+| Layer | Component | Status |
+|-------|-----------|--------|
+| Domain | Entities (`Network`, `Instance`, `Capacities`, `Costs`, `Path`) | done |
+| Domain | `Model`/`Variable`/`LinearConstraint` algebraic IR | done |
+| Domain | `build_deterministic_model` (C1-C6 + objectives) | done |
+| Domain | `compute_metrics` | done |
+| Domain | `Scenario`, `ScenarioSet` types | done (DRO reformulator stubbed) |
+| Ports | `LPSolverPort`, `MILPSolverPort` | done |
+| Ports | `RNGPort`, `ClockPort`, `ResultStorePort` | done |
+| Ports | `PlotterPort`, `LoggerPort` | done |
+| Adapters | `ScipyMILPSolver` (HiGHS-backed) | done |
+| Adapters | `NumpyRNG`, `SystemClock` | done |
+| Adapters | `InMemoryStore`, `FileResultStore` | done |
+| Adapters | `MatplotlibPlotter`, `StructuredLogger` | done |
+| Layer 1 | `make_tiny_instance`, `precompute_paths`, `sample_scenarios` | done |
+| Use cases | `SolveInstance` | done |
+| Front-end | Stdlib HTML report (`html_report.py`) | done |
+| Front-end | Streamlit app (F1 + F2 minimal) | done |
+| Tests | Test doubles (scripted solver, fake clock, capturing logger) | done |
+| Tests L0 | Entities, content_hash, validation | done (9 tests) |
+| Tests L1 | Builder structural counts, benchmark reduction | done (6 tests) |
+| Tests L2 | Oracle correctness on tiny instances | done (4 tests) |
+| Tests L3 | SolveInstance wiring with mocks | done (5 tests) |
+
+## What's deferred to Phase 2
+
+* `apply_wasserstein_dro(model, scenarios, theta, norm)` -- the DRO reformulator
+* `StandardBendersSolver`, `NestedBendersSolver` -- the algorithmic contributions
+* `make_optimality_cut`, `make_feasibility_cut` -- pure cut generators
+* Acceleration policies (Pareto-optimal cuts, warm-start, scenario bundling)
+* `BenchmarkComparison`, `SensitivitySweep`, `EvaluateOutOfSample` use cases
+* L2 oracle tests against Benders implementations
+
+## What's deferred to Phase 3
+
+* Full Streamlit dashboard with Pareto explorer and convergence view
+* Property-based tests (requires `hypothesis`)
+* Golden end-to-end regression tests
+* Gurobi/CPLEX adapters (trivial port-of-adapter exercises -- the architecture
+  guarantees they slot in without touching domain code)
+
+## Adding a new solver: the architectural payoff in action
+
+To add a CPLEX adapter:
+
+1. Create `src/medevac_loc/adapters/cplex_solver.py` implementing `MILPSolverPort`.
+2. Register it in `compose.py` as an alternative to `ScipyMILPSolver`.
+
+That's it. No domain code changes. The L2 solver tests automatically apply
+to it via the same `solve()` interface.
+
+## License
+
+(Add your preferred license.)

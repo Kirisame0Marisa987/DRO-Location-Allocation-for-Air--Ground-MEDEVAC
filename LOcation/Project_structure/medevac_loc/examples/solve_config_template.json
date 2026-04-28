@@ -1,0 +1,24 @@
+{
+  "instance": {
+    "k_paths": 2,
+    "path": "examples/custom_map_template.json",
+    "seed": 42,
+    "source": "tiny"
+  },
+  "model": {
+    "enable_air_mode": true,
+    "enable_c5": true,
+    "enable_c6": true,
+    "enable_ground_mode": true,
+    "enable_intermodal_mode": true,
+    "epsilon_cost": null,
+    "epsilon_equity": null,
+    "objective": "max_sa",
+    "sa_decay_lambda": 0.05
+  },
+  "solve": {
+    "gap_tolerance": 0.0001,
+    "time_limit": 60.0
+  }
+}
+

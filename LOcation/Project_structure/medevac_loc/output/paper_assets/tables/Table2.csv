@@ -1,0 +1,11 @@
+Symbol,Definition
+D,Demand nodes on ground network
+J,Candidate CCP locations
+K,Candidate LZ locations
+M,MTF locations
+"y_ccp, y_lz",Facility opening binaries
+z,Mode assignment variables
+"q_G, q_A, q_I",Route allocation variables
+f_a,Air corridor flow variables
+C5,Air corridor capacity constraints
+C6,Transshipment coupling constraints

@@ -1,0 +1,442 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{geometry}
+\geometry{margin=1in}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes.geometric,arrows.meta,fit,backgrounds}
+\usepackage{listings}
+\usepackage{titlesec}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    urlcolor=blue!60!black,
+    citecolor=blue!60!black
+}
+
+% Recommendation box (tcolorbox handles color scoping cleanly)
+\newtcolorbox{recbox}{
+  enhanced,
+  colback=yellow!6,
+  colframe=yellow!40!black,
+  boxrule=0.4pt,
+  arc=2pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt,
+  before upper={\textbf{Recommendation.~}},
+  breakable
+}
+
+% Annotation box: explanatory commentary, lighter visual weight
+\newtcolorbox{notebox}[1][Annotation]{
+  enhanced,
+  colback=blue!4,
+  colframe=blue!40!black,
+  boxrule=0.4pt,
+  arc=2pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt,
+  before upper={\textbf{#1.~}},
+  breakable
+}
+
+\title{Modeling and Simulation Framework Design \\
+\large A Distributionally Robust Location-Allocation Method for \\ Air--Ground Intermodal Medical Evacuation \\[4pt]
+\normalsize \textit{Revision 2 --- with corrections and explanatory annotations}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{Task 1 --- High-Level Synthesis of Your Framework}
+
+Your paper's identity is unambiguously a \textbf{methodological location-allocation paper}, not a scenario or application paper. Stripped to its essence, the contribution is:
+
+\begin{table}[h!]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{Layer} & \textbf{Your innovation} \\
+\midrule
+\textbf{Problem} & Facility location-allocation on a \emph{coupled} dual-mode network (ground graph $G_g$ + air graph $G_a$), linked through transshipment-eligible nodes $V_t \subseteq V_g \cap V_a$, where the location of LZs is itself a decision that \emph{creates} the coupling. \\
+\textbf{Formulation (C1)} & Tri-objective MILP --- Spatial Accessibility (SA), equity, cost --- with two structurally novel constraints: (C5) air-corridor capacity and (C6) flow conservation at transshipment LZs. \\
+\textbf{Reformulation (C2)} & Two-stage Wasserstein DRO --- Stage 1 = facility opening (here-and-now); Stage 2 = mode-assignment + flow allocation (wait-and-see). Uncertainty is in demand $\tilde d_i$, ground travel time $\tilde t_g(e)$, \emph{and air travel time} $\tilde t_a(e)$. \\
+\textbf{Algorithm (C3)} & Nested Benders: Master (location) $\to$ Ground sub-LP + Air sub-LP linked at LZ nodes; the \emph{air-side feasibility cuts} are the formal embodiment of ``synergy''. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The structural reduction tests you propose (drop $G_a$ $\to$ ground-only MCLP; drop coupling $\to$ two independent problems) make the novelty falsifiable and clean. That's the right framing.
+
+\section*{Task 2 --- Preliminary Modeling Specification (Chapter 3)}
+
+Below I propose a concrete structural design. I deliberately leave numerical parameters open for our later discussion, focusing on \emph{form} and \emph{modeling choices}.
+
+\subsection*{2.1 Sets and indices}
+
+\begin{table}[h!]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{ll}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} \\
+\midrule
+$\mathcal{D}$ & Demand nodes, $i \in \mathcal{D} \subset V_g$ \\
+$\mathcal{J}$ & Candidate CCP locations, $j \in \mathcal{J} \subset V_g$ \\
+$\mathcal{K}$ & Candidate LZ locations, $k \in \mathcal{K} \subseteq V_t$ \\
+$\mathcal{M}$ & MTF locations, $m \in \mathcal{M}$ \\
+$E_g, E_a$ & Edges of ground / air networks \\
+$\mathcal{P}_g^{ab}, \mathcal{P}_a^{ab}$ & Pre-computed $K$-shortest paths between $a,b$ on $G_g, G_a$ \\
+$\Omega$ & Modes, $\omega \in \{G, A, I\}$ (ground / air / intermodal) \\
+$\mathcal{S}$ & Scenarios for empirical distribution $\hat{\mathbb{P}}_N$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{2.2 Parameters (deterministic + uncertain)}
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Uncertain (revised):} demand $\tilde d_i(\xi)$, ground edge time $\tilde t_g(e,\xi)$, \emph{and air edge time} $\tilde t_a(e,\xi)$. Stack into
+$$\xi = (\tilde d, \tilde t_g, \tilde t_a) \in \Xi \subseteq \mathbb{R}^{|\mathcal{D}| + |E_g| + |E_a|}.$$
+\item \textbf{Deterministic:} opening costs $c_j^{\mathrm{CCP}}, c_k^{\mathrm{LZ}}$; node capacities $\kappa^{\mathrm{CCP}}_j, \kappa^{\mathrm{LZ}}_k, \kappa^{\mathrm{MTF}}_m$; corridor capacity $u_a(e)$; Golden Hour $T_{\max}$; budget $B$; loading time at CCP $\tau^{\mathrm{ld}}$; transfer time at LZ $\tau^{\mathrm{tr}}$.
+\end{itemize}
+
+\begin{notebox}[{On including $\tilde t_a$ in $\xi$}]
+Air corridor travel times also vary with weather, wind, and air-traffic delays --- there is no principled reason to treat them as deterministic in a DRO setting. Including $\tilde t_a$ in $\xi$ does \emph{not} change the Wasserstein duality structure; it only enlarges the empirical scenario vector $\hat\xi_n$ from $(\hat d_n, \hat t_{g,n})$ to $(\hat d_n, \hat t_{g,n}, \hat t_{a,n})$. Computational cost grows linearly with dimension.
+\end{notebox}
+
+\begin{notebox}[Meaning of $\tau^{\mathrm{ld}}$ and $\tau^{\mathrm{tr}}$]
+$\tau^{\mathrm{ld}}$ is the \emph{loading / handoff time at a CCP} --- triage, stabilization, and loading the casualty into the next vehicle. $\tau^{\mathrm{tr}}$ is the \emph{transfer time at an LZ} --- switching from ground transport to a helicopter (boarding, securing the litter); typically larger than $\tau^{\mathrm{ld}}$. Both are operational levers for sensitivity analysis.
+\end{notebox}
+
+\subsection*{2.3 Decision variables --- recommended hybrid path/arc scheme}
+
+I recommend a \textbf{hybrid representation} rather than pure arc-flow, because it cleanly separates the two networks' structural roles:
+
+\paragraph{First-stage (binary location):}
+\begin{itemize}[leftmargin=*]
+\item $y^{\mathrm{CCP}}_j \in \{0,1\}$, $y^{\mathrm{LZ}}_k \in \{0,1\}$
+\end{itemize}
+
+\paragraph{Second-stage (recourse, scenario-indexed in DRO form):}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Mode assignment (relaxed):} $z^{\omega}_i \in [0,1]$ with $\sum_\omega z^\omega_i = 1$ --- interpreted as the \emph{fraction} of demand at node $i$ assigned to mode $\omega$. (See annotation below.)
+\item \textbf{Path-flow on $G_g$:} $q^{G}_{ijp}$ = fraction of $i$'s demand routed via CCP $j$ on path $p \in \mathcal{P}_g^{ij}$ to MTF $m$ (ground-only); analogously $q^{I}_{ijkp}$ for the ground leg of intermodal; $q^A_{ikp}$ for the ground leg of air mode (demand-node-to-LZ).
+\item \textbf{Arc-flow on $G_a$:} $f_a(e)$ --- needed because corridor capacity (C5) is \emph{edge-level} on the air graph.
+\item \textbf{LZ throughput} $\phi_k$ = total flow leaving LZ $k$ by air, used as the coupling variable.
+\end{itemize}
+
+\begin{notebox}[On relaxing $z^{\omega}_i$ to \texorpdfstring{$[0,1]$}{[0,1]}]
+A casualty collection point typically receives \emph{multiple} casualties; physically, different casualties from the same node can be evacuated by different modes. So $z^\omega_i \in [0,1]$ representing demand-splitting is operationally meaningful, not just a mathematical convenience. The benefits are decisive: Stage 2 becomes a pure LP, Wasserstein duality applies cleanly, and Benders subproblems are LPs (not MILPs). If a reviewer insists ``one casualty, one mode,'' add binary $z$ as a sensitivity check in §5.4.
+\end{notebox}
+
+This hybrid choice matters: pure arc-flow on ground would explode the LP; pure path-flow on air would make corridor capacity awkward.
+
+\subsection*{2.4 Travel-time accounting (the SA building block)}
+
+For demand node $i$ under each mode, the realized evacuation time is the sum of travel legs plus handling/transfer times. The three modes are:
+
+\begin{equation}
+\boxed{\;
+\begin{aligned}
+T_i^{G} \;&=\; \underbrace{\tilde t_g(i \to j)}_{\text{ground: } i \to \text{CCP}}
+              \;+\; \underbrace{\tau^{\mathrm{ld}}}_{\text{load at CCP}}
+              \;+\; \underbrace{\tilde t_g(j \to m)}_{\text{ground: CCP} \to \text{MTF}} \\[6pt]
+T_i^{A} \;&=\; \underbrace{\tilde t_g(i \to k)}_{\text{ground: } i \to \text{LZ}}
+              \;+\; \underbrace{\tau^{\mathrm{tr}}}_{\text{transfer at LZ}}
+              \;+\; \underbrace{\tilde t_a(k \to m)}_{\text{air: LZ} \to \text{MTF}} \\[6pt]
+T_i^{I} \;&=\; \underbrace{\tilde t_g(i \to j)}_{\text{ground: } i \to \text{CCP}}
+              \;+\; \underbrace{\tau^{\mathrm{ld}}}_{\text{load at CCP}}
+              \;+\; \underbrace{\tilde t_g(j \to k)}_{\text{ground: CCP} \to \text{LZ}}
+              \;+\; \underbrace{\tau^{\mathrm{tr}}}_{\text{transfer at LZ}}
+              \;+\; \underbrace{\tilde t_a(k \to m)}_{\text{air: LZ} \to \text{MTF}}
+\end{aligned}
+\;}
+\end{equation}
+
+\begin{notebox}[Why no ``pure-air-from-demand'' mode]
+Helicopters cannot land at arbitrary points --- only at LZs. So even ``air mode'' requires a ground leg $i \to k$ to bring the casualty to the nearest LZ. The distinction between mode A and mode I is whether the casualty is processed at a CCP first:
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Mode A:} $i \xrightarrow{\text{ground, direct}} k \xrightarrow{\text{air}} m$ --- bypass CCP, go straight to nearest LZ
+\item \textbf{Mode I:} $i \xrightarrow{\text{ground}} j \xrightarrow{\text{ground}} k \xrightarrow{\text{air}} m$ --- consolidate / triage at CCP first, then airlift
+\end{itemize}
+The degenerate case ``demand node \emph{is} an LZ'' ($i \in V_t$) has zero ground-leg time and recovers a true ``pure air'' routing.
+\end{notebox}
+
+\begin{notebox}[Reading $\tilde t_g(i \to j)$ rigorously]
+The shorthand $\tilde t_g(i \to j)$ is a path-flow-weighted travel time:
+$$\tilde t_g(i \to j) \;=\; \sum_{p \in \mathcal{P}_g^{ij}} q^{\cdot}_{ij\cdot p} \cdot \sum_{e \in p} \tilde t_g(e).$$
+Pre-computing the $K$-shortest path set $\mathcal{P}_g^{ij}$ offline (see §3.1, Layer 1) keeps the variable count finite and the constraint linear in $\tilde t_g(e)$ --- this is what makes Wasserstein duality on $\xi$ tractable.
+\end{notebox}
+
+Define the \textbf{accessibility kernel} $\varphi(T) = \exp(-\lambda T) \cdot \mathbf{1}\{T \le T_{\max}\}$ (Wu et al.\ 2024 style). Then $\mathrm{SA}_i = \sum_{\omega} z^{\omega}_i \varphi(T_i^{\omega})$.
+
+\subsection*{2.5 Tri-objective}
+
+\begin{align}
+\text{(O1) max SA:} \quad & F_1 = \sum_i \tilde d_i \cdot \mathrm{SA}_i \\
+\text{(O2) max equity:} \quad & F_2 = \min_i \mathrm{SA}_i \quad (\text{maximin, recommended}) \\
+\text{(O3) min cost:} \quad & F_3 = \sum_j c^{\mathrm{CCP}}_j y^{\mathrm{CCP}}_j + \sum_k c^{\mathrm{LZ}}_k y^{\mathrm{LZ}}_k + \alpha \sum_{e \in E_g} f_g(e) + \beta \sum_{e \in E_a} f_a(e)
+\end{align}
+
+\begin{notebox}[What ``CV'' means and why we drop it]
+\textbf{CV = Coefficient of Variation} $= \sigma / \mu$. Applied to the SA scores $\{\mathrm{SA}_i\}_{i \in \mathcal{D}}$, it measures dispersion: high CV $\Rightarrow$ some demand nodes served well, others poorly $\Rightarrow$ inequitable. Low CV $\Rightarrow$ uniform service $\Rightarrow$ equitable.
+
+The problem: CV is non-linear (square root in $\sigma$, division by $\mu$), which destroys the MILP structure and makes Benders much harder. \textbf{Maximin equity} $F_2 = \min_i \mathrm{SA}_i$ is linear (introduce $\eta$, add $\eta \le \mathrm{SA}_i \;\forall i$, maximize $\eta$) and carries the operational meaning ``no casualty is left behind'' --- arguably more aligned with military medical doctrine than CV. Use Gini/CV only as a robustness check in §5.4.
+\end{notebox}
+
+\begin{recbox}
+Use \textbf{maximin equity} as the primary $F_2$. Handle the tri-objective via \textbf{augmented $\varepsilon$-constraint}: maximize $F_1$ s.t.\ $F_2 \ge \varepsilon_2$, $F_3 \le \varepsilon_3$. This gives a clean Pareto frontier and is Benders-friendly.
+\end{recbox}
+
+\subsection*{2.6 Constraints (expanded form)}
+
+\paragraph{(C1) Golden Hour:} total evacuation time per demand node bounded by $T_{\max}$.
+\begin{equation}
+\sum_{\omega} z^{\omega}_i \cdot T_i^{\omega} \le T_{\max} \qquad \forall i
+\end{equation}
+
+\paragraph{(C2) Mode assignment closure:} fractions sum to one.
+\begin{equation}
+\sum_{\omega \in \{G,A,I\}} z^{\omega}_i = 1 \qquad \forall i
+\end{equation}
+
+\paragraph{(C3) Facility linkage:} a CCP/LZ can only carry flow if it is open.
+\begin{equation}
+q^{\cdot}_{ij\cdot} \le y^{\mathrm{CCP}}_j, \qquad q^{\cdot}_{i\cdot k\cdot} \le y^{\mathrm{LZ}}_k \qquad \forall i,j,k
+\end{equation}
+
+\paragraph{(C4) Facility capacity (one row per facility type):}
+\begin{align}
+\textbf{CCP:}\quad & \sum_{i \in \mathcal{D}} \tilde d_i \cdot \Big(\sum_{p} q^G_{ijp} + \sum_{k,p} q^I_{ijkp}\Big) \le \kappa^{\mathrm{CCP}}_j \cdot y^{\mathrm{CCP}}_j && \forall j \in \mathcal{J} \\
+\textbf{LZ:}\quad & \sum_{i} \tilde d_i \cdot \Big(\sum_p q^A_{ikp} + \sum_{j,p} q^I_{ijkp}\Big) \le \kappa^{\mathrm{LZ}}_k \cdot y^{\mathrm{LZ}}_k && \forall k \in \mathcal{K} \\
+\textbf{MTF:}\quad & \sum_{i} \tilde d_i \cdot (\text{all flow eventually delivered to } m) \le \kappa^{\mathrm{MTF}}_m && \forall m \in \mathcal{M}
+\end{align}
+
+\begin{notebox}[Reading (C4)]
+Each facility (CCP, LZ, MTF) has a finite throughput capacity --- limited beds, medical staff, helicopter pads, fuel. The LHS of each inequality counts the total casualty volume routed \emph{through} that facility; the RHS turns the capacity off when the facility is not open ($y = 0$). Without these constraints the optimizer would happily pile all demand onto a single super-facility.
+\end{notebox}
+
+\paragraph{(C5) Air corridor capacity:} edge-level cap on air flow.
+\begin{equation}
+f_a(e) \le u_a(e) \qquad \forall e \in E_a
+\end{equation}
+
+\paragraph{(C6) Transshipment coupling at LZ (the structural novelty):}
+\begin{equation}
+\underbrace{\sum_{i,j,p} \tilde d_i\, q^{I}_{ijkp}}_{\text{intermodal inflow at LZ } k}
+\;+\;
+\underbrace{\sum_{i,p} \tilde d_i\, q^{A}_{ikp}}_{\text{air-mode inflow at LZ } k}
+\;=\; \phi_k \;=\;
+\underbrace{\sum_{e \in \delta^+(k) \cap E_a} f_a(e)}_{\text{air outflow leaving LZ } k}
+\qquad \forall k \in \mathcal{K}
+\end{equation}
+
+\begin{notebox}[Reading (C6) --- the synergy mechanism]
+LZ $k$ is the hinge between the two networks. The constraint enforces \emph{flow conservation at the mode-switching node}: everything that arrives by ground (from intermodal mode + air mode) must leave by air. The auxiliary variable $\phi_k$ is the total throughput of LZ $k$. The third equality ties $\phi_k$ to actual edge flows on $G_a$ leaving $k$ (here $\delta^+(k)$ denotes the out-edges of $k$ in the air graph).
+
+\textbf{Why this is the synergy mechanism:} if (C5) makes some air corridor leaving $k$ infeasible at the requested flow, (C6) propagates the shortage \emph{back} to the ground side --- the master problem must reduce the assigned intermodal/air demand routed through $k$, possibly reopening different CCPs or LZs. This back-propagation is exactly what the air-side feasibility cut in §4.3 formalizes.
+\end{notebox}
+
+\paragraph{(C7) Budget --- recommended for removal:}
+$$\sum_j c^{\mathrm{CCP}}_j y^{\mathrm{CCP}}_j + \sum_k c^{\mathrm{LZ}}_k y^{\mathrm{LZ}}_k \le B$$
+
+\begin{notebox}[On removing (C7)]
+Cost is already in the objective via $F_3$. The augmented $\varepsilon$-constraint method then enforces a soft budget through $F_3 \le \varepsilon_3$, which is more flexible (you can sweep $\varepsilon_3$ to trace the cost--coverage trade-off without re-solving with different $B$). I recommend \textbf{deleting (C7)} unless there is a hard budget for political/funding reasons that cannot be relaxed.
+\end{notebox}
+
+\subsection*{2.7 DRO reformulation strategy --- detailed walkthrough}
+
+\paragraph{Step 1: Why DRO?} Classical stochastic programming (SP) assumes you \emph{know} the true distribution $\mathbb{P}^*$ of $\xi$ and minimizes $\mathbb{E}_{\mathbb{P}^*}[h(y,\xi)]$. In reality you have only $N$ historical samples $\{\hat\xi_1, \ldots, \hat\xi_N\}$. Naively using the empirical distribution $\hat{\mathbb{P}}_N = \frac{1}{N}\sum_n \delta_{\hat\xi_n}$ leads to \emph{out-of-sample disappointment}: the optimized solution often performs much worse on new scenarios than the in-sample evaluation predicts. DRO addresses this by optimizing against the \emph{worst} distribution within a ``ball'' around $\hat{\mathbb{P}}_N$.
+
+\paragraph{Step 2: Wasserstein ball.} View distributions as mass distributions. The Wasserstein distance $W(\mathbb{Q}, \hat{\mathbb{P}}_N)$ is the minimum ``transportation cost'' to reshape $\mathbb{Q}$ into $\hat{\mathbb{P}}_N$. The Wasserstein ball
+$$\mathcal{B}_\theta(\hat{\mathbb{P}}_N) = \{\mathbb{Q} : W(\mathbb{Q}, \hat{\mathbb{P}}_N) \le \theta\}$$
+contains all distributions within distance $\theta$ of the empirical. Limits: $\theta = 0$ recovers SP; $\theta \to \infty$ recovers worst-case robust optimization (overly conservative); intermediate $\theta$ is the sweet spot --- behaves like SP when data is plentiful, like robust when data is scarce.
+
+\paragraph{Step 3: The two-stage DRO problem.}
+\begin{equation}
+\min_{y \in \mathcal{Y}} \;\; \underbrace{\sup_{\mathbb{Q} \in \mathcal{B}_\theta(\hat{\mathbb{P}}_N)} \mathbb{E}_{\mathbb{Q}}[h(y,\xi)]}_{\text{worst-case expected recourse cost}}
+\end{equation}
+Outer $\min_y$: choose facility locations \emph{here-and-now}. Inner $\sup_{\mathbb{Q}}$: an adversary picks the worst distribution from the ambiguity set. $h(y,\xi)$: the optimal value of the Stage-2 LP given $y$ and realized $\xi$.
+
+\textbf{Intuition:} you commit to facilities; nature then draws $(\tilde d, \tilde t_g, \tilde t_a)$ adversarially; you optimally react with mode assignment and routing. Maximize the performance you can \emph{guarantee} in the worst case.
+
+\paragraph{Step 4: Why this looks intractable.} The inner $\sup$ is over an \emph{infinite-dimensional space} (all probability distributions). $h(y,\xi)$ is the optimal value function of an LP --- piecewise linear convex in $\xi$, but with no closed form. Direct sampling is hopeless because you don't know which $\mathbb{Q}$ is worst.
+
+\paragraph{Step 5: Mohajerin Esfahani \& Kuhn (2018) duality.} For a Wasserstein ball, the inner sup admits a finite-dimensional dual:
+\begin{equation}
+\sup_{\mathbb{Q} \in \mathcal{B}_\theta(\hat{\mathbb{P}}_N)} \mathbb{E}_{\mathbb{Q}}[h(y,\xi)]
+\;=\;
+\inf_{\lambda \ge 0} \left\{ \lambda \theta + \frac{1}{N} \sum_{n=1}^{N} \sup_{\xi \in \Xi}\Big[ h(y, \xi) - \lambda \|\xi - \hat\xi_n\| \Big] \right\}
+\end{equation}
+
+\begin{notebox}[Reading the duality term-by-term]
+\begin{itemize}[leftmargin=*,nosep]
+\item $\lambda \ge 0$: the dual variable for the Wasserstein-radius constraint. Large $\lambda$ means the adversary is heavily penalized for moving $\xi$ away from the empirical samples.
+\item $\lambda \theta$: ``price'' of the ball radius --- a regularization-like penalty.
+\item Inner sum over $n$: for \emph{each} empirical scenario $\hat\xi_n$, the adversary may locally perturb $\xi$ away from $\hat\xi_n$ but pays a penalty $\lambda \|\xi - \hat\xi_n\|$ per unit of perturbation. The sup quantifies the adversary's best perturbation under that trade-off.
+\item Outer $\inf_\lambda$: \emph{we} (the decision maker) choose $\lambda$ to tighten the upper bound.
+\end{itemize}
+\textbf{Key insight:} the duality converts ``maximize over all distributions'' (infinite-dimensional) into ``maximize $\xi$ locally around each sample'' (finite-dimensional, one per sample).
+\end{notebox}
+
+\paragraph{Step 6: From duality to a concrete MILP.} Three further reductions complete the reformulation:
+\begin{enumerate}[leftmargin=*]
+\item \textbf{LP duality on $h(y,\xi)$:} since $h$ is the optimal value of an LP, take its dual; this expresses $h$ as a maximization over dual variables, eliminating the implicit optimization.
+\item \textbf{Norm linearization:} with the $\ell_1$ norm, $\|\xi - \hat\xi_n\|_1$ becomes a sum of absolute values, linearizable with auxiliary variables --- preserving pure MILP structure. ($\ell_2$ would force SOCP; $\ell_\infty$ also stays LP but is more conservative.)
+\item \textbf{Bounded support:} if $\Xi$ is a box, the inner $\sup_\xi$ is attained at a vertex, enumerable in closed form.
+\end{enumerate}
+The resulting problem is a single MILP with $\mathcal{O}(N \cdot |\text{Stage 2 vars}|)$ variables --- the same order as the SP extensive form, but the optimal $y^*$ now carries a distributional robustness certificate.
+
+\paragraph{Step 7: Why this fits the Benders framework perfectly.} The reformulated problem has exactly the structure Benders thrives on:
+\begin{itemize}[leftmargin=*]
+\item \textbf{Master variables:} $(y, \lambda)$ --- facility decisions plus the Wasserstein dual variable.
+\item \textbf{Per-scenario subproblems:} for each $\hat\xi_n$, an independent Stage-2 LP (the same one that defines $h(y, \hat\xi_n)$) plus a local maximization over the perturbation.
+\item \textbf{Linking:} the cuts feed back into the master via $(y, \lambda)$.
+\end{itemize}
+This maps cleanly onto Chapter 4: master selects $(y, \lambda)$, each scenario triggers a (Ground sub, Air sub) pair, LZ coupling generates feasibility cuts. The DRO reformulation does not break Benders --- on the contrary, it makes Benders the only realistic solution method (direct MILP is hopeless once $N$ is non-trivial).
+
+\begin{recbox}
+Two design choices to discuss:
+\begin{enumerate}[leftmargin=*,label=\arabic*.]
+\item \textbf{Support set $\Xi$:} bounded box (cleanest, recommended) vs.\ polyhedral with side information.
+\item \textbf{Norm choice:} $\ell_1$ (LP, recommended) vs.\ $\ell_2$ (SOCP) vs.\ $\ell_\infty$ (LP, more conservative).
+\end{enumerate}
+$\ell_1$ + box support keeps the entire pipeline a pure MILP, making Chapter 4's Benders machinery work directly.
+\end{recbox}
+
+\section*{Task 3 --- Simulation Framework Architecture}
+
+I'll design this as a \textbf{layered architecture} rather than as code. The guiding principle: separate \emph{what the model is} (declarative) from \emph{how it is solved} (procedural) from \emph{how it is studied} (experimental). This separation is what makes a research codebase survive multiple revision rounds.
+
+\subsection*{3.1 Architectural layers (back-end)}
+
+The back-end has \textbf{five layers}, each with a single responsibility and well-defined upstream/downstream interfaces.
+
+\paragraph{Layer 1 --- Instance \& Data Layer}
+\begin{itemize}[leftmargin=*]
+\item \texttt{NetworkGenerator}: builds $G_g$ (planar random graph, calibrated edge speeds) and $G_a$ (sparser graph with corridor capacities). Parameterized by $|V_g|, |V_a|$, density, capacity profile.
+\item \texttt{TransshipmentResolver}: identifies $V_t$ from $G_g \cap G_a$ and produces the candidate LZ set $\mathcal{K}$.
+\item \texttt{PathPrecomputer}: runs $K$-shortest paths offline on each network. Critical for performance --- it freezes the path enumeration so the MILP variable count is predictable.
+\item \texttt{ScenarioSampler}: draws $N$ samples of $(\tilde d, \tilde t_g, \tilde t_a)$ from a base distribution; writes the empirical $\hat{\mathbb{P}}_N$ used by DRO; \emph{separately} generates an out-of-sample test set drawn from a perturbed distribution (essential for §5.4 robustness validation).
+\item Output: an immutable \texttt{Instance} object passed downstream.
+\end{itemize}
+
+\paragraph{Layer 2 --- Model Builder Layer}
+\begin{itemize}[leftmargin=*]
+\item \texttt{DeterministicModelBuilder}: emits the MILP from §3.3. One method per constraint family --- (C5) and (C6) live in their own functions so reviewers can trace the novel constraints.
+\item \texttt{DROReformulator}: takes the deterministic model + $\hat{\mathbb{P}}_N$ + radius $\theta$ + norm choice, applies the Wasserstein dual reformulation, emits the extensive MILP.
+\item \texttt{BenchmarkSwitchboard}: builds B1--B4 by selectively removing components (drop $G_a$ $\to$ B1; drop $G_g$ $\to$ B2; replace $G_a$ with Euclidean clique $\to$ B3; full model $\to$ B4). All four share the same builder code --- only the network input changes. Guarantees apples-to-apples comparison.
+\end{itemize}
+
+\paragraph{Layer 3 --- Solver Layer (the algorithmic core)}
+\begin{itemize}[leftmargin=*]
+\item \texttt{MasterProblem}: maintains $(y, \lambda)$, cut pool, incumbent bounds. Exposes \texttt{solve()}, \texttt{add\_optimality\_cut()}, \texttt{add\_feasibility\_cut()}.
+\item \texttt{GroundSubproblem} \& \texttt{AirSubproblem}: independent LPs sharing only the LZ flow vector $\phi$. Each exposes \texttt{solve(y\_hat)} and \texttt{dual\_solution()}.
+\item \texttt{CouplingHandler}: passes $\phi$ from ground to air sub, checks (C6) feasibility, generates the air-side feasibility cut --- the mathematical embodiment of synergy.
+\item \texttt{CutGenerator}: produces optimality and feasibility cuts; supports Pareto-optimal cut selection (A1) via an auxiliary LP using a core point.
+\item \texttt{AccelerationManager}: orchestrates (A2) warm-start basis reuse, (A3) valid inequalities, (A4) scenario bundling.
+\item \texttt{ConvergenceMonitor}: tracks UB/LB gap, iteration count, time budget, stall detection.
+\end{itemize}
+
+\textbf{Design rationale:} the ground/air subproblems are fully independent given $\phi$. Solving them in parallel is a free speed-up. The architecture exposes this naturally --- \texttt{CouplingHandler} is the only place the two networks meet.
+
+\paragraph{Layer 4 --- Experiment Orchestration Layer}
+\begin{itemize}[leftmargin=*]
+\item \texttt{ExperimentRunner}: declarative experiment configs (YAML/JSON-style) --- instance size grid, $\theta$ grid, $T_{\max}$ grid, benchmark set. Calls Layers 1--3 and collects results.
+\item \texttt{SensitivitySweep}: systematic variation of $T_{\max}$, corridor capacity, budget for §5.4(A).
+\item \texttt{OutOfSampleEvaluator}: re-solves Stage 2 for fixed $y^*$ on the held-out test set; computes worst-case SA, GH compliance distribution, etc., for §5.4(B). Compares DRO vs.\ SP vs.\ deterministic.
+\item \texttt{ResultStore}: persists every run --- instance hash, parameters, solution, runtime, cut counts.
+\end{itemize}
+
+\paragraph{Layer 5 --- Analytics Layer}
+\begin{itemize}[leftmargin=*]
+\item \texttt{MetricsComputer}: SA score, equity index, Golden Hour compliance, mode split, cost breakdown.
+\item \texttt{Aggregator}: produces the data behind every figure and table in §5 --- Figures 6--10, Tables 5--8.
+\end{itemize}
+
+\subsection*{3.2 Front-end (research-facing UI, not end-user)}
+
+For a methodological paper, the ``front-end'' is the \emph{researcher's interface}. Three components are sufficient:
+
+\paragraph{(F1) Configuration console} A single-screen form for instance size, $\theta$, $T_{\max}$, budget, benchmark selector, cut strategy toggles. Used 200+ times during paper revisions. Critical: it must produce a serializable config so every result is reproducible.
+
+\paragraph{(F2) Solution Visualizer} Three coordinated views:
+\begin{itemize}[leftmargin=*]
+\item \emph{Network view:} $G_g$ + $G_a$ overlaid on a map, opened CCPs/LZs/MTFs highlighted, edge thickness $\propto$ flow, color-coded by mode. Supports B1--B4 side-by-side (drives Figure 7).
+\item \emph{Convergence view:} live UB/LB curves, cut-pool growth, time-per-iteration histogram (drives Figure 6).
+\item \emph{Pareto view:} $F_1$--$F_2$--$F_3$ Pareto front explorer; click a point to load that solution into the network view.
+\end{itemize}
+
+\paragraph{(F3) Experiment dashboard} Sortable table of all completed runs with quick-export to CSV/\LaTeX{} (drives Tables 5--8). Sensitivity heatmap for §5.4(A); out-of-sample boxplots for §5.4(B) (drives Figures 9, 10).
+
+\subsection*{3.3 Layered architecture overview}
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[
+  node distance=4mm,
+  fe/.style={rectangle, rounded corners=3pt, draw=purple!60, fill=purple!10,
+             minimum width=4.2cm, minimum height=1.2cm, align=center, font=\small},
+  layer/.style={rectangle, rounded corners=3pt, draw=teal!60, fill=teal!10,
+                minimum width=13.5cm, minimum height=0.95cm, align=center, font=\small},
+  core/.style={rectangle, rounded corners=3pt, draw=red!70, fill=red!15, line width=0.8pt,
+               minimum width=13.5cm, minimum height=1.4cm, align=center, font=\small},
+  envelope/.style={rectangle, rounded corners=6pt, draw=gray!50, fill=gray!5,
+                   inner sep=10pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, gray!60},
+]
+
+\node[fe] (config) {\textbf{Configuration console}\\ \scriptsize Experiment specs, toggles};
+\node[fe, right=of config] (vis) {\textbf{Solution visualizer}\\ \scriptsize Network, convergence, Pareto};
+\node[fe, right=of vis] (dash) {\textbf{Experiment dashboard}\\ \scriptsize Tables, sensitivity heatmaps};
+
+\node[above=1mm of config, anchor=south west, font=\scriptsize\itshape, gray] at (config.north west) {Front-end (researcher-facing)};
+
+\node[layer, below=14mm of vis] (l5) {\textbf{Layer 5 --- Analytics}\\ \scriptsize Metrics computer, aggregator, figure/table generators};
+\node[layer, below=of l5] (l4) {\textbf{Layer 4 --- Experiment orchestration}\\ \scriptsize Runner, sensitivity sweep, OOS evaluator, result store};
+\node[core,  below=of l4] (l3) {\textbf{Layer 3 --- Solver core (nested Benders engine)}\\ \scriptsize Master, ground subproblem, air subproblem, coupling handler\\ \scriptsize Cut generator, acceleration manager, convergence monitor};
+\node[layer, below=of l3] (l2) {\textbf{Layer 2 --- Model builder}\\ \scriptsize Deterministic MILP, DRO reformulator, benchmark switchboard B1--B4};
+\node[layer, below=of l2] (l1) {\textbf{Layer 1 --- Instance and data}\\ \scriptsize Network generator, path precomputer, scenario sampler};
+
+\begin{pgfonlayer}{background}
+  \node[envelope, fit=(l5)(l4)(l3)(l2)(l1), label={[font=\scriptsize\itshape, gray, anchor=north west]north west:Back-end (computational core)}] (env) {};
+\end{pgfonlayer}
+
+\draw[arr] (vis.south) -- node[right, font=\scriptsize] {configs / queries} ([yshift=1mm]env.north -| vis.south);
+
+\end{tikzpicture}
+\caption{Layered architecture of the simulation framework. The solver core (Layer 3, highlighted) is the algorithmic centerpiece; the surrounding layers separate model encoding from experiment orchestration.}
+\end{figure}
+
+\subsection*{3.4 Three design choices that earn their keep}
+
+\paragraph{(D1) Path enumeration is offline, not in-loop.} The \texttt{PathPrecomputer} runs once per instance and freezes the path set. This caps MILP variable growth and makes (C5) and (C6) provable as separable structures rather than emergent ones. The trade-off is pre-committing to top-$K$ paths --- acceptable in a strategic/static model.
+
+\paragraph{(D2) The \texttt{BenchmarkSwitchboard} shares one builder.} B1--B4 are not separate codebases --- they are the same builder fed different network inputs. Any bug in (C5)/(C6) hits all benchmarks identically, eliminating ``we got better numbers because our benchmark code was worse'' as an explanation for performance gaps. Reviewers will look for this.
+
+\paragraph{(D3) The \texttt{OutOfSampleEvaluator} is structurally separated from the solver.} It only re-solves Stage 2 with $y^*$ fixed --- never the master. This makes §5.4(B) a clean DRO validation: you are evaluating the location decision, not the optimization procedure.
+
+\section*{Suggested next steps for our discussion}
+
+The three highest-leverage decisions to lock in:
+\begin{enumerate}[leftmargin=*,label=\arabic*.]
+\item \textbf{Equity objective form} --- \emph{maximin recommended} (linear, Benders-friendly) over CV/Gini (nonlinear).
+\item \textbf{Wasserstein norm and support set} --- \emph{$\ell_1$ + box support recommended} to keep the pipeline pure MILP.
+\item \textbf{Recourse domain for $z^{\omega}_i$} --- \emph{relaxed $[0,1]$ recommended} (clean DRO, demand-splitting interpretation), with binary $z$ as a §5.4 sensitivity check.
+\end{enumerate}
+
+Once these three are pinned down, the parameter table writes itself, and we can move to Chapter 4's algorithmic details with the formulation locked.
+
+\end{document}

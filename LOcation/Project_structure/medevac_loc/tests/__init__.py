@@ -1,0 +1,10 @@
+"""Test bootstrap. Adds src/ to sys.path so tests can import the package
+without requiring a pip install."""
+
+import os
+import sys
+
+_HERE = os.path.dirname(__file__)
+_SRC = os.path.abspath(os.path.join(_HERE, "..", "src"))
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)

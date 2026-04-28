@@ -1,0 +1,17 @@
+
+
+**Prompt for Claude:**
+
+I will provide you a file named `思路整合.docx`. Please read the file carefully. It contains my high-level requirements for a new journal paper (short paper), including the proposed contributions (innovation points).  
+
+Your task is to do the following:
+
+1. **Evaluate my innovation points** – Assess whether they truly constitute novel contributions to the field. Be critical and constructive.
+
+2. **Characterize battlefield airspace control** – Based on the various elements in my .docx, think about how to model/describe battlefield airspace control. Search relevant literature if needed. Previous studies have imposed almost no constraints in this area, but this is exactly where my paper's innovation lies. Ultimately, this should be equivalent to an **air route network**.
+
+3. **Joint location‑allocation of air route network and road network** – Consider how to combine these two networks for location‑allocation problems. The joint siting of air routes and road networks is crucial. You need to search the literature for existing approaches and then propose a method to integrate them.
+
+4. **Propose paper outline(s)** – After addressing the core issues above, develop a tentative paper structure. Provide multiple versions (e.g., 2–3 different outlines). Specify what each chapter (Chapter 1, Chapter 2, …) would cover. I will later review and evaluate the feasibility of these outlines.
+
+Please conduct literature searches as needed. Be thorough and evidence‑based in your reasoning. Provide clear, actionable outputs for each of the four tasks.

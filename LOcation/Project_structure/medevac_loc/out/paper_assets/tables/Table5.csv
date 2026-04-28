@@ -1,0 +1,10 @@
+instance_size,method,status,objective,time_s,iters,gap
+40,Direct MILP,optimal,62.473299,0.1226,0,0.000000
+40,Standard Benders,optimal,62.401865,0.9344,3,0.000000
+40,Nested Benders,optimal,62.473299,2.1751,4,0.000000
+60,Direct MILP,optimal,76.566525,0.4594,0,0.000000
+60,Standard Benders,optimal,65.014413,3.4985,3,0.000000
+60,Nested Benders,optimal,76.566525,3.5206,2,0.000000
+80,Direct MILP,optimal,100.532222,1.8036,0,0.000000
+80,Standard Benders,optimal,99.293093,14.5483,3,0.000000
+80,Nested Benders,optimal,100.532222,13.9836,2,0.000000

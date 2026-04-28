@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "medevac_loc"
+version = "0.1.0"
+description = "DRO air-ground intermodal MEDEVAC location-allocation -- hexagonal architecture"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+# Core runtime dependencies (production walking skeleton)
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.11",       # MILP via HiGHS via scipy.optimize.milp
+    "networkx>=3.0",
+    "matplotlib>=3.7",
+]
+
+[project.optional-dependencies]
+# Phase 3 front-end
+ui = ["streamlit>=1.30"]
+# Phase 2/3 testing additions
+test = ["pytest>=7.0", "hypothesis>=6.80"]
+# Production solver alternatives (drop-in adapters)
+gurobi = ["gurobipy>=11.0"]
+cplex = ["cplex>=22.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-dir]
+"" = "src"

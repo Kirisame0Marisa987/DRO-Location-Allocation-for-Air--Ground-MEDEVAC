@@ -1,0 +1,279 @@
+\begin{thebibliography}{27}
+\expandafter\ifx\csname natexlab\endcsname\relax\def\natexlab#1{#1}\fi
+\providecommand{\url}[1]{\texttt{#1}}
+\providecommand{\href}[2]{#2}
+\providecommand{\path}[1]{#1}
+\providecommand{\DOIprefix}{doi:}
+\providecommand{\ArXivprefix}{arXiv:}
+\providecommand{\URLprefix}{URL: }
+\providecommand{\Pubmedprefix}{pmid:}
+\providecommand{\doi}[1]{\href{http://dx.doi.org/#1}{\path{#1}}}
+\providecommand{\Pubmed}[1]{\href{pmid:#1}{\path{#1}}}
+\providecommand{\bibinfo}[2]{#2}
+\ifx\xfnm\relax \def\xfnm[#1]{\unskip,\space#1}\fi
+%Type = Article
+\bibitem[{Alumur et~al.(2021)Alumur, Campbell, Contreras, Kara, Marianov and
+  O'Kelly}]{alumurPerspectivesModelingHub2021}
+\bibinfo{author}{Alumur, S.A.}, \bibinfo{author}{Campbell, J.F.},
+  \bibinfo{author}{Contreras, I.}, \bibinfo{author}{Kara, B.Y.},
+  \bibinfo{author}{Marianov, V.}, \bibinfo{author}{O'Kelly, M.E.},
+  \bibinfo{year}{2021}.
+\newblock \bibinfo{title}{Perspectives on modeling hub location problems}.
+\newblock \bibinfo{journal}{European Journal of Operational Research}
+  \bibinfo{volume}{291}, \bibinfo{pages}{1--17}.
+\newblock \DOIprefix\doi{10.1016/j.ejor.2020.09.039}.
+%Type = Article
+\bibitem[{Bansal et~al.(2018)Bansal, Huang and
+  Mehrotra}]{bansalDecompositionAlgorithmsTwoStage2018}
+\bibinfo{author}{Bansal, M.}, \bibinfo{author}{Huang, K.L.},
+  \bibinfo{author}{Mehrotra, S.}, \bibinfo{year}{2018}.
+\newblock \bibinfo{title}{Decomposition {{Algorithms}} for {{Two-Stage
+  Distributionally Robust Mixed Binary Programs}}}.
+\newblock \bibinfo{journal}{SIAM Journal on Optimization} \bibinfo{volume}{28},
+  \bibinfo{pages}{2360--2383}.
+\newblock \DOIprefix\doi{10.1137/17M1115046}.
+%Type = Article
+\bibitem[{Chen et~al.(2019)Chen, Sim and
+  Xu}]{chenDistributionallyRobustOptimization2019}
+\bibinfo{author}{Chen, Z.}, \bibinfo{author}{Sim, M.}, \bibinfo{author}{Xu,
+  H.}, \bibinfo{year}{2019}.
+\newblock \bibinfo{title}{Distributionally {{Robust Optimization}} with
+  {{Infinitely Constrained Ambiguity Sets}}}.
+\newblock \bibinfo{journal}{Operations Research} \bibinfo{volume}{67},
+  \bibinfo{pages}{1328--1344}.
+\newblock \DOIprefix\doi{10.1287/opre.2018.1799}.
+%Type = Article
+\bibitem[{Church and Velle(1974)}]{churchMAXIMALCOVERINGLOCATION1974}
+\bibinfo{author}{Church, R.}, \bibinfo{author}{Velle, C.R.},
+  \bibinfo{year}{1974}.
+\newblock \bibinfo{title}{{{THE MAXIMAL COVERING LOCATION PROBLEM}}}.
+\newblock \bibinfo{journal}{Papers in Regional Science} \bibinfo{volume}{32},
+  \bibinfo{pages}{101--118}.
+\newblock \DOIprefix\doi{10.1111/j.1435-5597.1974.tb00902.x}.
+%Type = Article
+\bibitem[{Daskin(1997)}]{daskinNetworkDiscreteLocation1997}
+\bibinfo{author}{Daskin, M.}, \bibinfo{year}{1997}.
+\newblock \bibinfo{title}{Network and {{Discrete Location}}: {{Models}},
+  {{Algorithms}} and {{Applications}}}.
+\newblock \bibinfo{journal}{Journal of the Operational Research Society}
+  \DOIprefix\doi{10.1057/palgrave.jors.2600828}.
+%Type = Article
+\bibitem[{{de Camargo} et~al.(2008){de Camargo}, Miranda and
+  Luna}]{decamargoBendersDecompositionUncapacitated2008a}
+\bibinfo{author}{{de Camargo}, R.S.}, \bibinfo{author}{Miranda, G.},
+  \bibinfo{author}{Luna, H.P.}, \bibinfo{year}{2008}.
+\newblock \bibinfo{title}{Benders decomposition for the uncapacitated multiple
+  allocation hub location problem}.
+\newblock \bibinfo{journal}{Computers \& Operations Research}
+  \DOIprefix\doi{10.1016/j.cor.2006.07.002}.
+%Type = Incollection
+\bibitem[{Floudas(2025)}]{floudasGeneralizedBendersDecomposition2025}
+\bibinfo{author}{Floudas, C.A.}, \bibinfo{year}{2025}.
+\newblock \bibinfo{title}{Generalized {{Benders Decomposition}}}, in:
+  \bibinfo{booktitle}{Encyclopedia of {{Optimization}}}.
+  \bibinfo{publisher}{Springer, Cham}, pp. \bibinfo{pages}{1--15}.
+\newblock \DOIprefix\doi{10.1007/978-3-030-54621-2_201-1}.
+%Type = Article
+\bibitem[{Gao and Kleywegt(2023)}]{gaoDistributionallyRobustStochastic2023}
+\bibinfo{author}{Gao, R.}, \bibinfo{author}{Kleywegt, A.},
+  \bibinfo{year}{2023}.
+\newblock \bibinfo{title}{Distributionally {{Robust Stochastic Optimization}}
+  with {{Wasserstein Distance}}}.
+\newblock \bibinfo{journal}{Mathematics of Operations Research}
+  \bibinfo{volume}{48}, \bibinfo{pages}{603--655}.
+\newblock \DOIprefix\doi{10.1287/moor.2022.1275}.
+%Type = Article
+\bibitem[{Hakimi(1964)}]{hakimiOptimumLocationsSwitching1964}
+\bibinfo{author}{Hakimi, S.L.}, \bibinfo{year}{1964}.
+\newblock \bibinfo{title}{Optimum {{Locations}} of {{Switching Centers}} and
+  the {{Absolute Centers}} and {{Medians}} of a {{Graph}}}.
+\newblock \bibinfo{journal}{Operations Research}
+  \DOIprefix\doi{10.1287/opre.12.3.450}.
+%Type = Article
+\bibitem[{Jenkins et~al.(2021)Jenkins, Robbins and
+  Lunday}]{jenkinsApproximateDynamicProgramming2021a}
+\bibinfo{author}{Jenkins, P.R.}, \bibinfo{author}{Robbins, M.J.},
+  \bibinfo{author}{Lunday, B.J.}, \bibinfo{year}{2021}.
+\newblock \bibinfo{title}{Approximate {{Dynamic Programming}} for {{Military
+  Medical Evacuation Dispatching Policies}}}.
+\newblock \bibinfo{journal}{INFORMS Journal on Computing} \bibinfo{volume}{33},
+  \bibinfo{pages}{2--26}.
+\newblock \DOIprefix\doi{10.1287/ijoc.2019.0930}.
+%Type = Article
+\bibitem[{Kotwal et~al.(2016)Kotwal, Howard, Orman, Tarpey, Bailey, Champion,
+  Mabry, Holcomb and Gross}]{kotwalEffectGoldenHour2016}
+\bibinfo{author}{Kotwal, R.S.}, \bibinfo{author}{Howard, J.T.},
+  \bibinfo{author}{Orman, J.A.}, \bibinfo{author}{Tarpey, B.W.},
+  \bibinfo{author}{Bailey, J.A.}, \bibinfo{author}{Champion, H.R.},
+  \bibinfo{author}{Mabry, R.L.}, \bibinfo{author}{Holcomb, J.B.},
+  \bibinfo{author}{Gross, K.R.}, \bibinfo{year}{2016}.
+\newblock \bibinfo{title}{The {{Effect}} of a {{Golden Hour Policy}} on the
+  {{Morbidity}} and {{Mortality}} of {{Combat Casualties}}}.
+\newblock \bibinfo{journal}{JAMA Surgery} \bibinfo{volume}{151},
+  \bibinfo{pages}{15--24}.
+\newblock \DOIprefix\doi{10.1001/jamasurg.2015.3104}.
+%Type = Incollection
+\bibitem[{Kuhn et~al.(2019)Kuhn, Esfahani, Nguyen and
+  {Shafieezadeh-Abadeh}}]{kuhnWassersteinDistributionallyRobust2019}
+\bibinfo{author}{Kuhn, D.}, \bibinfo{author}{Esfahani, P.M.},
+  \bibinfo{author}{Nguyen, V.A.}, \bibinfo{author}{{Shafieezadeh-Abadeh}, S.},
+  \bibinfo{year}{2019}.
+\newblock \bibinfo{title}{Wasserstein {{Distributionally Robust Optimization}}:
+  {{Theory}} and {{Applications}} in {{Machine Learning}}}, in:
+  \bibinfo{booktitle}{Operations {{Research}} \& {{Management Science}} in the
+  {{Age}} of {{Analytics}}}. \bibinfo{publisher}{INFORMS}. {{INFORMS
+  TutORials}} in {{Operations Research}}. chapter~\bibinfo{chapter}{6}, pp.
+  \bibinfo{pages}{130--166}.
+\newblock \DOIprefix\doi{10.1287/educ.2019.0198}.
+%Type = Article
+\bibitem[{Lejeune et~al.(2018)Lejeune, Margot and {Delgado de
+  Oliveira}}]{lejeuneChanceConstrainedProgrammingDecisionDependent2018c}
+\bibinfo{author}{Lejeune, M.}, \bibinfo{author}{Margot, F.},
+  \bibinfo{author}{{Delgado de Oliveira}, A.}, \bibinfo{year}{2018}.
+\newblock \bibinfo{title}{Chance-{{Constrained Programming}} with
+  {{Decision-Dependent Uncertainty}}}.
+\newblock \bibinfo{journal}{SSRN Electronic Journal}
+  \DOIprefix\doi{10.2139/ssrn.3201121}.
+%Type = Article
+\bibitem[{Luo and Qi(2009)}]{luoEnhancedTwoStepFloating2009}
+\bibinfo{author}{Luo, W.}, \bibinfo{author}{Qi, Y.}, \bibinfo{year}{2009}.
+\newblock \bibinfo{title}{An {{Enhanced Two-Step Floating Catchment Area}}
+  ({{E2SFCA}}) {{Method}} for {{Measuring Spatial Accessibility}} to {{Primary
+  Care Physicians}}}.
+\newblock \bibinfo{journal}{Health \& place} \bibinfo{volume}{15},
+  \bibinfo{pages}{1100--7}.
+\newblock \DOIprefix\doi{10.1016/j.healthplace.2009.06.002}.
+%Type = Article
+\bibitem[{Magnanti and
+  Wong(1981)}]{magnantiAcceleratingBendersDecomposition1981}
+\bibinfo{author}{Magnanti, T.L.}, \bibinfo{author}{Wong, R.T.},
+  \bibinfo{year}{1981}.
+\newblock \bibinfo{title}{Accelerating {{Benders Decomposition}}: {{Algorithmic
+  Enhancement}} and {{Model Selection Criteria}}}.
+\newblock \bibinfo{journal}{Operations Research} \bibinfo{volume}{29},
+  \bibinfo{pages}{464--484}.
+\newblock \DOIprefix\doi{10.1287/opre.29.3.464}.
+%Type = Article
+\bibitem[{Malsby et~al.(2013)Malsby, Quesada, {Powell-Dunford}, Kinoshita,
+  Kurtz, Gehlen, Adams, Martin and
+  Shackelford}]{malsbyPrehospitalBloodProduct2013}
+\bibinfo{author}{Malsby, III, R.F.}, \bibinfo{author}{Quesada, J.},
+  \bibinfo{author}{{Powell-Dunford}, N.}, \bibinfo{author}{Kinoshita, R.},
+  \bibinfo{author}{Kurtz, J.}, \bibinfo{author}{Gehlen, W.},
+  \bibinfo{author}{Adams, C.}, \bibinfo{author}{Martin, D.},
+  \bibinfo{author}{Shackelford, S.}, \bibinfo{year}{2013}.
+\newblock \bibinfo{title}{Prehospital {{Blood Product Transfusion}} by
+  {{U}}.{{S}}. {{Army MEDEVAC During Combat Operations}} in {{Afghanistan}}:
+  {{A Process Improvement Initiative}}}.
+\newblock \bibinfo{journal}{Military Medicine} \bibinfo{volume}{178},
+  \bibinfo{pages}{785--791}.
+\newblock \DOIprefix\doi{10.7205/MILMED-D-13-00047}.
+%Type = Article
+\bibitem[{Mason(2013)}]{masonSimulationRealTimeOptimised2013}
+\bibinfo{author}{Mason, A.J.}, \bibinfo{year}{2013}.
+\newblock \bibinfo{title}{Simulation and {{Real-Time Optimised Relocation}} for
+  {{Improving Ambulance Operations}}}.
+\newblock \bibinfo{journal}{International Series in Operations Research \&
+  Management Science} \DOIprefix\doi{10.1007/978-1-4614-5885-2_11}.
+%Type = Article
+\bibitem[{Mohajerin~Esfahani and
+  Kuhn(2018)}]{mohajerinesfahaniDatadrivenDistributionallyRobust2018}
+\bibinfo{author}{Mohajerin~Esfahani, P.}, \bibinfo{author}{Kuhn, D.},
+  \bibinfo{year}{2018}.
+\newblock \bibinfo{title}{Data-driven distributionally robust optimization
+  using the {{Wasserstein}} metric: Performance guarantees and tractable
+  reformulations}.
+\newblock \bibinfo{journal}{Mathematical Programming} \bibinfo{volume}{171},
+  \bibinfo{pages}{115--166}.
+\newblock \DOIprefix\doi{10.1007/s10107-017-1172-1}.
+%Type = Article
+\bibitem[{Murray(2015)}]{murrayMaximalCoverageLocation2015}
+\bibinfo{author}{Murray, A.T.}, \bibinfo{year}{2015}.
+\newblock \bibinfo{title}{Maximal {{Coverage Location Problem}}}.
+\newblock \bibinfo{journal}{International Regional Science Review}
+  \DOIprefix\doi{10.1177/0160017615600222}.
+%Type = Article
+\bibitem[{Rahmaniani et~al.(2017)Rahmaniani, Crainic, Gendreau and
+  Rei}]{rahmanianiBendersDecompositionAlgorithm2017}
+\bibinfo{author}{Rahmaniani, R.}, \bibinfo{author}{Crainic, T.G.},
+  \bibinfo{author}{Gendreau, M.}, \bibinfo{author}{Rei, W.},
+  \bibinfo{year}{2017}.
+\newblock \bibinfo{title}{The {{Benders}} decomposition algorithm: {{A}}
+  literature review}.
+\newblock \bibinfo{journal}{European Journal of Operational Research}
+  \bibinfo{volume}{259}, \bibinfo{pages}{801--817}.
+\newblock \DOIprefix\doi{10.1016/j.ejor.2016.12.005}.
+%Type = Article
+\bibitem[{Rajendran and Srinivas(2020)}]{rajendranAirTaxiService2020}
+\bibinfo{author}{Rajendran, S.}, \bibinfo{author}{Srinivas, S.},
+  \bibinfo{year}{2020}.
+\newblock \bibinfo{title}{Air taxi service for urban mobility: {{A}} critical
+  review of recent developments, future challenges, and opportunities}.
+\newblock \bibinfo{journal}{Transportation Research Part E: Logistics and
+  Transportation Review} \bibinfo{volume}{143}, \bibinfo{pages}{102090}.
+\newblock \DOIprefix\doi{10.1016/j.tre.2020.102090}.
+%Type = Article
+\bibitem[{Schuurman et~al.(2009)Schuurman, Bell, L'Heureux and
+  Hameed}]{schuurmanModellingOptimalLocation2009}
+\bibinfo{author}{Schuurman, N.}, \bibinfo{author}{Bell, N.J.},
+  \bibinfo{author}{L'Heureux, R.}, \bibinfo{author}{Hameed, S.M.},
+  \bibinfo{year}{2009}.
+\newblock \bibinfo{title}{Modelling optimal location for pre-hospital
+  helicopter emergency medical services}.
+\newblock \bibinfo{journal}{BMC Emergency Medicine} \bibinfo{volume}{9},
+  \bibinfo{pages}{6}.
+\newblock \DOIprefix\doi{10.1186/1471-227X-9-6}.
+%Type = Article
+\bibitem[{Taherkhani and Alumur(2019)}]{taherkhaniProfitMaximizingHub2019}
+\bibinfo{author}{Taherkhani, G.}, \bibinfo{author}{Alumur, S.A.},
+  \bibinfo{year}{2019}.
+\newblock \bibinfo{title}{Profit maximizing hub location problems}.
+\newblock \bibinfo{journal}{Omega} \bibinfo{volume}{86},
+  \bibinfo{pages}{1--15}.
+\newblock \DOIprefix\doi{10.1016/j.omega.2018.05.016}.
+%Type = Incollection
+\bibitem[{Tali et~al.(2022)Tali, Nazir and {ul
+  Shafiq}}]{taliEnhancedTwoStepFloating2022}
+\bibinfo{author}{Tali, J.A.}, \bibinfo{author}{Nazir, M.}, \bibinfo{author}{{ul
+  Shafiq}, M.}, \bibinfo{year}{2022}.
+\newblock \bibinfo{title}{Enhanced {{Two-Step Floating Catchment Area}}
+  ({{E2SFCA}}) {{Method}} for {{Measuring Spatial Accessibility}} to {{Primary
+  Healthcare}} in {{HD Kote}}, {{Mysore}} ({{India}})}, in:
+  \bibinfo{editor}{Rani, M.}, \bibinfo{editor}{Chaudhary, B.S.},
+  \bibinfo{editor}{Jamal, S.}, \bibinfo{editor}{Kumar, P.} (Eds.),
+  \bibinfo{booktitle}{Towards {{Sustainable Natural Resources}}: {{Monitoring}}
+  and {{Managing Ecosystem Biodiversity}}}. \bibinfo{publisher}{Springer
+  International Publishing}, \bibinfo{address}{Cham}, pp.
+  \bibinfo{pages}{255--273}.
+\newblock \DOIprefix\doi{10.1007/978-3-031-06443-2_14}.
+%Type = Article
+\bibitem[{Toregas et~al.(1971)Toregas, Swain, ReVelle and
+  Bergman}]{toregasLocationEmergencyService1971}
+\bibinfo{author}{Toregas, C.}, \bibinfo{author}{Swain, R.},
+  \bibinfo{author}{ReVelle, C.}, \bibinfo{author}{Bergman, L.},
+  \bibinfo{year}{1971}.
+\newblock \bibinfo{title}{The {{Location}} of {{Emergency Service
+  Facilities}}}.
+\newblock \bibinfo{journal}{Operations Research}
+  \DOIprefix\doi{10.1287/opre.19.6.1363}.
+%Type = Article
+\bibitem[{Xiong et~al.(2017)Xiong, Jirutitijaroen and
+  Singh}]{xiongDistributionallyRobustOptimization2017}
+\bibinfo{author}{Xiong, P.}, \bibinfo{author}{Jirutitijaroen, P.},
+  \bibinfo{author}{Singh, C.}, \bibinfo{year}{2017}.
+\newblock \bibinfo{title}{A {{Distributionally Robust Optimization Model}} for
+  {{Unit Commitment Considering Uncertain Wind Power Generation}}}.
+\newblock \bibinfo{journal}{IEEE Transactions on Power Systems}
+  \DOIprefix\doi{10.1109/tpwrs.2016.2544795}.
+%Type = Article
+\bibitem[{Yue et~al.(2012)Yue, Marla and
+  Krishnan}]{yueEfficientSimulationBasedApproach2012}
+\bibinfo{author}{Yue, Y.}, \bibinfo{author}{Marla, L.},
+  \bibinfo{author}{Krishnan, R.}, \bibinfo{year}{2012}.
+\newblock \bibinfo{title}{An {{Efficient Simulation-Based Approach}} to
+  {{Ambulance Fleet Allocation}} and {{Dynamic Redeployment}}}.
+\newblock \bibinfo{journal}{Proceedings of the AAAI Conference on Artificial
+  Intelligence} \bibinfo{volume}{26}, \bibinfo{pages}{398--405}.
+\newblock \DOIprefix\doi{10.1609/aaai.v26i1.8176}.
+
+\end{thebibliography}
